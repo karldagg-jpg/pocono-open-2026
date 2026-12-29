@@ -74,7 +74,7 @@ describe("More menu", () => {
   it("for an organizer: every setup screen plus the weekend actions", () => {
     const t = text(<MoreMenu onGo={noop} organizerTools canManage onUnlock={noop} onNewWeekend={noop} onToggleArchive={noop}
       organizerEmail="karl@example.com" onSignOut={noop} syncText="synced just now" />);
-    expect(t).toMatch(/Organizer Players › Courses › Games › Pairings › \+ New weekend › Archive this weekend/);
+    expect(t).toMatch(/Organizer Players › Courses › Games › Pairings › Trip info › Buy-ins › Index updates › \+ New weekend › Archive this weekend/);
     expect(t).toMatch(/Sign out Signed in as karl@example.com/);
     expect(t).toMatch(/synced just now/);
     expect(t).not.toMatch(/Unlock organizer tools/);

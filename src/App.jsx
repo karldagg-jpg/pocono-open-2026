@@ -19,6 +19,13 @@ import { lazyScreen } from "./lib/lazyScreen";
 import OrganizerSignIn from "./components/OrganizerSignIn";
 import { isOrganizer, signInRequired } from "./lib/organizers";
 import HomeScreen from "./components/HomeScreen";
+import TripInfoCard from "./components/TripInfoCard";
+import WeatherCard from "./components/WeatherCard";
+import MyIndexCard from "./components/MyIndexCard";
+import TripInfoScreen from "./components/TripInfoScreen";
+import BuyInScreen from "./components/BuyInScreen";
+import IndexRequestsScreen from "./components/IndexRequestsScreen";
+import { loadMe } from "./lib/myTrip";
 import { BottomNav, SectionTabs, TopBar, MoreMenu, BackToMore } from "./components/AppNav";
 import { ORGANIZER_SCREENS, UNLOCK_SCREEN, sectionOf, isFullScreen } from "./lib/navigation";
 
@@ -43,6 +50,7 @@ const SCREENS = [
   "live", "leaderboard", "scoring", "scatts", "winnings", "replay",
   "games", "pairings", "courses", "setup",
   "thursday", "sixies", "casual", "record",
+  "tripinfo", "buyins", "indexreq",
 ];
 
 // What an archived weekend gets instead of a save.
@@ -332,8 +340,9 @@ export default function App() {
               onCancel={() => setNewWeekendOpen(false)}
             />
           ) : (<>
-          {/* Home has two slots for cards built separately: tripInfo={<TripInfoCard … />} and weather={<WeatherCard … />}. */}
-          {screen === "home"        && <HomeScreen       event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} archived={curArchived} onGo={go} />}
+          {screen === "home"        && <HomeScreen       event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} archived={curArchived} onGo={go}
+            tripInfo={<TripInfoCard event={event} />} weather={<WeatherCard event={event} library={library} />}
+            myIndex={(me) => <MyIndexCard event={event} playerId={me.id} saveEvent={save} archived={curArchived} />} />}
           {screen === "more"        && (
             <MoreMenu onGo={go} organizerTools={organizerTools} canManage={canManage} onUnlock={() => go(UNLOCK_SCREEN)}
               archived={curArchived} onNewWeekend={() => setNewWeekendOpen(true)} onToggleArchive={toggleArchive}
@@ -343,7 +352,8 @@ export default function App() {
           {screen === "setup"       && <SetupScreen      event={event} saveEvent={save} setAdminPin={setAdminPin} authed={authed} library={library} />}
           {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} />}
           {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} />}
-          {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={!gated || organizer} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly} />}
+          {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={!gated || organizer} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
+            meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
           {screen === "live"        && <LiveScreen        event={event} library={library} weekendLabel={weekendLabel} />}
           {screen === "leaderboard" && <LeaderboardScreen event={event} library={library} />}
@@ -353,6 +363,9 @@ export default function App() {
           {screen === "thursday"    && <ThursdayScreen    event={event} saveEvent={save} />}
           {screen === "sixies"      && <SixiesScreen      event={event} saveEvent={save} library={library} />}
           {screen === "casual"      && <CasualScreen      library={library} />}
+          {screen === "tripinfo"    && <TripInfoScreen    event={event} saveEvent={save} canManage={canManage} archived={curArchived} />}
+          {screen === "buyins"      && <BuyInScreen       event={event} saveEvent={save} canManage={canManage} archived={curArchived} />}
+          {screen === "indexreq"    && <IndexRequestsScreen event={event} saveEvent={save} canManage={canManage} archived={curArchived} />}
           {screen === "record"      && <RecordScreen      event={event} library={library} weekendIndex={weekendIndex} weekendId={weekendId} />}
           </>)}
           </Suspense>

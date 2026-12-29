@@ -72,6 +72,6 @@ describe("the layout", () => {
   });
 
   it("keeps the getting-ready screens together behind organizer sign-in", () => {
-    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings"]);
+    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]);
   });
 });

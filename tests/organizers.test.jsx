@@ -116,7 +116,7 @@ describe("App wiring", () => {
   const APP = fs.readFileSync(path.join(process.cwd(), "src/App.jsx"), "utf8");
   it("puts only the setup screens behind organizer sign-in — never Scoring", () => {
     expect(APP).toMatch(/needsOrganizer = gated && !organizer && \(ORGANIZER_SCREENS\.includes\(screen\)/);
-    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings"]);
+    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]);
     expect(ORGANIZER_SCREENS).not.toContain("scoring");
   });
 

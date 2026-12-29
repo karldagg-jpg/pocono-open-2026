@@ -16,12 +16,12 @@ export const SECTIONS = [
   // Settle up lives inside Winnings.
   { id: "money", label: "Money", screens: ["winnings", "record"] },
   // More is a menu rather than a row of tabs: it collects everything else.
-  { id: "more",  label: "More",  screens: ["more", "thursday", "sixies", "casual", "replay", "setup", "courses", "games", "pairings"] },
+  { id: "more",  label: "More",  screens: ["more", "thursday", "sixies", "casual", "replay", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"] },
 ];
 
 // Getting the weekend ready. These sit behind organizer sign-in (or the PIN)
 // exactly as they did under the old Setup menu.
-export const ORGANIZER_SCREENS = ["setup", "courses", "games", "pairings"];
+export const ORGANIZER_SCREENS = ["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"];
 
 // The More menu, in order. Organizer tools come last, in their own group.
 export const MORE_GROUPS = [
@@ -37,6 +37,7 @@ export const LABELS = {
   winnings: "Winnings", record: "Record",
   thursday: "Thursday", sixies: "Sixies", casual: "Casual", replay: "Replay",
   setup: "Players", courses: "Courses", games: "Games", pairings: "Pairings",
+  tripinfo: "Trip info", buyins: "Buy-ins", indexreq: "Index updates",
 };
 
 /** Can this viewer see a screen in the menus? Organizer tools need unlocking. */

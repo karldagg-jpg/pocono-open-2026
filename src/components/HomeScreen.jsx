@@ -17,7 +17,7 @@ import {
 // Pass the rendered element; nothing is shown when they're left out.
 export default function HomeScreen({
   event, library = {}, weekendId, weekendLabel = "", archived = false, today = new Date(),
-  onGo = () => {}, tripInfo = null, weather = null, store,
+  onGo = () => {}, tripInfo = null, weather = null, myIndex = null, store,
 }) {
   const players = event?.players || [];
   const [, bump] = useState(0);
@@ -58,14 +58,15 @@ export default function HomeScreen({
         <button onClick={() => setChanging(true)} style={linkBtn}>Not {first}?</button>
       </div>
 
-      {phase.phase === "before" && <Before event={event} library={library} me={me} phase={phase} dates={dates} tripInfo={tripInfo} weather={weather} />}
+      {phase.phase === "before" && <Before event={event} library={library} me={me} phase={phase} dates={dates} tripInfo={tripInfo} weather={weather} myIndex={myIndex} />}
       {phase.phase === "during" && <During event={event} library={library} me={me} phase={phase} onGo={onGo} tripInfo={tripInfo} weather={weather} />}
       {phase.phase === "after" && <After event={event} library={library} me={me} onGo={onGo} />}
     </Page>
   );
 }
 
-function Before({ event, library, me, phase, dates, tripInfo, weather }) {
+// myIndex: (me) => <MyIndexCard …/> — lets a player send a new index before the trip.
+function Before({ event, library, me, phase, dates, tripInfo, weather, myIndex }) {
   const rounds = myRounds(event, library, me.id);
   const pots = thePots(event);
   const n = (event.players || []).length;
@@ -85,6 +86,7 @@ function Before({ event, library, me, phase, dates, tripInfo, weather }) {
 
       {tripInfo}
       {weather}
+      {typeof myIndex === "function" ? myIndex(me) : null}
 
       <section style={card} data-home="strokes">
         <div style={eyebrow}>Your strokes</div>

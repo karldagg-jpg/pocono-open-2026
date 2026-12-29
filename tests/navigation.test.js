@@ -26,7 +26,7 @@ describe("sections", () => {
     expect(sectionOf("scoring")).toBe("score");
     for (const s of ["live", "leaderboard", "scatts"]) expect(sectionOf(s)).toBe("board");
     for (const s of ["winnings", "record"]) expect(sectionOf(s)).toBe("money");
-    for (const s of ["more", "thursday", "sixies", "casual", "replay", "setup", "courses", "games", "pairings"]) expect(sectionOf(s)).toBe("more");
+    for (const s of ["more", "thursday", "sixies", "casual", "replay", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]) expect(sectionOf(s)).toBe("more");
     expect(sectionOf("nonsense")).toBe("home");
   });
 
@@ -50,7 +50,7 @@ describe("the More menu", () => {
   it("groups the weekend games, the look back, then organizer tools", () => {
     expect(MORE_GROUPS.map((g) => g.title)).toEqual(["Weekend games", "Look back", "Organizer"]);
     const m = moreMenu({ organizerTools: true });
-    expect(m.map((g) => g.screens)).toEqual([["thursday", "sixies", "casual"], ["replay"], ["setup", "courses", "games", "pairings"]]);
+    expect(m.map((g) => g.screens)).toEqual([["thursday", "sixies", "casual"], ["replay"], ["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]]);
     expect(m.every((g) => !g.locked)).toBe(true);
   });
 
