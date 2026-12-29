@@ -87,15 +87,18 @@ describe("on course fills the screen", () => {
   });
 });
 
-describe("the app hides its header on the Live board and on course", () => {
+describe("the app hides its bars on course", () => {
   const APP = fs.readFileSync(path.join(process.cwd(), "src/App.jsx"), "utf8");
   it("decides it in one place", () => {
-    expect(APP).toMatch(/const fullScreen = !newWeekendOpen && \(screen === "live" \|\| \(screen === "scoring" && onCourse\)\);/);
-    expect(APP).toMatch(/\{!fullScreen && \(/);
+    expect(APP).toMatch(/const fullScreen = isFullScreen\(screen, \{ onCourse, newWeekendOpen \}\);/);
+    expect(APP).toMatch(/\{!fullScreen && \(\s*<TopBar/);
+    expect(APP).toMatch(/\{!fullScreen && <BottomNav/);
   });
 
-  it("gives Live a way back", () => {
-    expect(APP).toMatch(/<LiveScreen[^>]*onExit=/);
+  it("keeps the bars on the Live board — it's the first tab of Board", () => {
+    // Live used to fill the screen with a "‹ Menu" button; as a tab it would
+    // hide the Leaderboard and Scats tabs next to it.
+    expect(APP).not.toMatch(/<LiveScreen[^>]*onExit=/);
   });
 });
 

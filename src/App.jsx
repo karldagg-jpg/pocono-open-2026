@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback, useRef, Suspense } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import { onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN_EMAIL_KEY, weekendDoc, setActiveWeekendId, getActiveWeekendId, subscribeIndex, saveIndex, createWeekend, subscribeLibrary } from "./firebase/client";
-import { BG, CREAM, G, GO, GOLD, M, R, FB, FD } from "./constants/theme";
+import { BG, CREAM, GOLD, M, R, FB, FD } from "./constants/theme";
 import ScoringScreen from "./components/ScoringScreen";
 import ScattsScreen from "./components/ScattsScreen";
 import LeaderboardScreen from "./components/LeaderboardScreen";
@@ -18,6 +18,9 @@ import { roundsWithoutCourse } from "./lib/weekendSetup";
 import { lazyScreen } from "./lib/lazyScreen";
 import OrganizerSignIn from "./components/OrganizerSignIn";
 import { isOrganizer, signInRequired } from "./lib/organizers";
+import HomeScreen from "./components/HomeScreen";
+import { BottomNav, SectionTabs, TopBar, MoreMenu, BackToMore } from "./components/AppNav";
+import { ORGANIZER_SCREENS, UNLOCK_SCREEN, sectionOf, isFullScreen } from "./lib/navigation";
 
 // Screens nobody opens on the course load the first time they're opened,
 // which keeps the app itself small for the first tee.
@@ -32,34 +35,15 @@ const CasualScreen = lazyScreen(() => import("./components/CasualScreen"));
 const NewWeekendScreen = lazyScreen(() => import("./components/NewWeekendScreen"));
 
 
-const TABS = [
-  { id: "live",        label: "Live" },
-  { id: "leaderboard", label: "Leaderboard" },
-  { id: "scoring",     label: "Scoring" },
-  { id: "scatts",      label: "Scats" },
-  { id: "winnings",    label: "Winnings" },
-  { id: "replay",      label: "Replay" },
-  { id: "games",       label: "Games" },
-  { id: "pairings",    label: "Pairings" },
-  { id: "courses",     label: "Courses" },
-  { id: "setup",       label: "Players" },
-  { id: "thursday",   label: "Thursday" },
-  { id: "sixies",      label: "Sixies" },
-  { id: "casual",      label: "Casual" },
-  { id: "record",      label: "Record" },
+// Every screen the app routes. Where each one sits — the bottom bar, the tabs
+// across the top of a section, the More menu — is in src/lib/navigation.js;
+// tests/nav.test.js checks every screen here can be reached from it.
+const SCREENS = [
+  "home", "more",
+  "live", "leaderboard", "scoring", "scatts", "winnings", "replay",
+  "games", "pairings", "courses", "setup",
+  "thursday", "sixies", "casual", "record",
 ];
-
-// The menu. Every id in TABS must be in exactly one of these lists, or the
-// screen is routed but can't be opened — which happened to Live and Casual.
-// tests/nav.test.js checks it.
-//
-// The play tabs never move. They used to reorder between setup and play, so
-// Live sat in a different place on Thursday than on Saturday; now everything
-// for getting ready lives under one Setup menu, which starts open while the
-// weekend still needs players or courses.
-const PLAY = ["live", "leaderboard", "scoring", "scatts", "winnings", "thursday"];
-const GET_READY = ["setup", "courses", "games", "pairings"];
-const EXTRAS = ["record", "replay", "sixies", "casual"];
 
 // What an archived weekend gets instead of a save.
 const IGNORE_SAVE = async () => {};
@@ -75,10 +59,10 @@ const DEFAULT_EVENT = {
 
 // Admin PIN — stored in Firestore as event.adminPin
 // Read-only screens (leaderboard, scatts, winnings) don't require PIN
-const READ_ONLY_SCREENS = ["live", "leaderboard", "scatts", "winnings", "casual", "record"];
+const READ_ONLY_SCREENS = ["home", "more", "live", "leaderboard", "scatts", "winnings", "casual", "record"];
 
 export default function App() {
-  const [screen, setScreen] = useState("leaderboard");
+  const [screen, setScreenState] = useState("home");
   // On course, Scoring takes the whole screen — no header, no tabs — the way
   // PVGC's play mode does. Remembered per phone.
   const [onCourse, setOnCourseState] = useState(() => {
@@ -88,14 +72,10 @@ export default function App() {
     try { localStorage.setItem("pocono:onCourse", v ? "1" : "0"); } catch { /* ignore */ }
     setOnCourseState(v);
   };
-  // Where "‹ Menu" on the Live board goes back to.
-  const lastScreen = useRef("leaderboard");
-  useEffect(() => { if (screen !== "live") lastScreen.current = screen; }, [screen]);
   const [event, setEvent] = useState(DEFAULT_EVENT);
   const [online, setOnline] = useState(navigator.onLine);
   const [newWeekendOpen, setNewWeekendOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [lastSynced, setLastSynced] = useState(null);
   const [pinInput, setPinInput] = useState("");
   const [authed, setAuthed] = useState(() => localStorage.getItem("po_authed") === "true");
@@ -218,9 +198,12 @@ export default function App() {
   const eventPin = event.adminPin;
   // Once there are organizers, setting up the weekend needs an organizer
   // signed in — the database enforces it too. Scoring stays open to everyone.
-  const needsOrganizer = gated && !organizer && (GET_READY.includes(screen) || newWeekendOpen);
+  const needsOrganizer = gated && !organizer && (ORGANIZER_SCREENS.includes(screen) || newWeekendOpen);
   const needsPin = !gated && eventPin && !authed && !READ_ONLY_SCREENS.includes(screen);
   const canManage = gated ? organizer : authed;
+  // Whether More lists the setup screens. Same gate as opening them: signed-in
+  // organizer, the PIN, or — with neither set up — open to everyone, as before.
+  const organizerTools = canManage || (!gated && !eventPin);
 
   function checkPin() {
     if (pinInput === eventPin) {
@@ -242,11 +225,17 @@ export default function App() {
   // a brand-new weekend never counted as being set up.)
   const hasPlayers = (event.players || []).length > 0;
   const isSetupPhase = !hasPlayers || roundsWithoutCourse(event, coursesFor(event, library)).length > 0;
-  const MORE = [...GET_READY, ...EXTRAS];
-  const fullScreen = !newWeekendOpen && (screen === "live" || (screen === "scoring" && onCourse));
-  // Only once the weekend has loaded — before that every weekend looks empty,
-  // and the menu used to pop open on every launch.
-  useEffect(() => { if (loaded && isSetupPhase) setMoreOpen(true); }, [weekendId, loaded, isSetupPhase]);
+  // On course, Scoring takes the whole phone: no top bar, no bottom bar.
+  const fullScreen = isFullScreen(screen, { onCourse, newWeekendOpen });
+  // A dot on More while the weekend still needs players or courses — only once
+  // it has loaded, since before that every weekend looks empty.
+  const setupDot = loaded && isSetupPhase && organizerTools;
+
+  function go(next) {
+    setNewWeekendOpen(false);
+    setScreenState(SCREENS.includes(next) ? next : "home");
+    try { window.scrollTo(0, 0); } catch { /* ignore */ }
+  }
 
   function syncAgo() {
     if (!lastSynced) return null;
@@ -267,98 +256,24 @@ export default function App() {
   const curArchived = !!weekendIndex[weekendId]?.archived;
   // An archived weekend is the record. Nothing on it saves — Pocono 2026
   // was edited five days after it was archived, which lost Karl's rounds.
-  // Unarchive it from the header to change it.
+  // Unarchive it from More to change it.
   const readOnly = curArchived;
   const save = readOnly ? IGNORE_SAVE : saveEvent;
 
+  const weekendLabel = (weekendIndex[weekendId] || {}).label;
+
   return (
-    <div style={{ minHeight: "100dvh", background: BG, color: CREAM, fontFamily: FB }}>
-      {/* Header — hidden on the Live board and on course, which fill the screen */}
+    <div className={fullScreen ? undefined : "has-bottom-nav"} style={{ minHeight: "100dvh", background: BG, color: CREAM, fontFamily: FB }}>
+      {/* Slim top bar — hidden on course, where Scoring fills the screen */}
       {!fullScreen && (
-      <div style={{
-        position: "sticky", top: 0, zIndex: 100,
-        background: "rgba(242,244,240,0.97)", backdropFilter: "blur(8px)",
-        borderBottom: `1px solid #c8d0c8`,
-      }}>
-        <div style={{ maxWidth: "900px", margin: "0 auto", padding: "0 14px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: "10px", paddingBottom: "6px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-              <select
-                value={weekendId}
-                onChange={(e) => switchWeekend(e.target.value)}
-                title="Switch weekend"
-                style={{
-                  fontFamily: FD, fontSize: "20px", fontWeight: 600, color: CREAM,
-                  background: "transparent", border: "none", outline: "none", cursor: "pointer",
-                  maxWidth: "62vw", textOverflow: "ellipsis",
-                }}
-              >
-                {weekendOptions.map((w) => (
-                  <option key={w.id} value={w.id}>{w.label}{w.archived ? " (archived)" : ""}</option>
-                ))}
-              </select>
-              {canManage && (
-                <>
-                  <button onClick={() => setNewWeekendOpen(true)} title="New weekend"
-                    style={{ padding: "3px 9px", borderRadius: "6px", border: `1px solid ${G}55`, background: G + "18", color: G, fontFamily: FB, fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
-                    + New
-                  </button>
-                  <button onClick={toggleArchive} title={curArchived ? "Unarchive this weekend" : "Archive this weekend"}
-                    style={{ padding: "3px 9px", borderRadius: "6px", border: `1px solid ${GOLD}44`, background: "transparent", color: M, fontFamily: FB, fontSize: "12px", fontWeight: 600, cursor: "pointer" }}>
-                    {curArchived ? "Unarchive" : "Archive"}
-                  </button>
-                </>
-              )}
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <SyncMarker />
-              {gated && organizer && (
-                <button onClick={() => signOutOrganizer()} title={`Signed in as ${user?.email}`}
-                  style={{ padding: "3px 9px", borderRadius: "999px", border: `1px solid ${G}55`, background: G + "14", color: G, fontFamily: FB, fontSize: "12px", fontWeight: 700, cursor: "pointer" }}>
-                  Organizer · Sign out
-                </button>
-              )}
-              {saving && <span style={{ fontSize: "11px", color: M }}>saving...</span>}
-              {lastSynced && !saving && (
-                <span className="synced">synced {syncAgo()}</span>
-              )}
-              <div style={{ width: "8px", height: "8px", borderRadius: "50%", background: online ? G : "#e6a817" }} title={online ? "Online" : "Offline"} />
-            </div>
-          </div>
-
-          <div style={{ display: "flex", gap: "4px", paddingBottom: "8px", flexWrap: "wrap" }}>
-            {PLAY.map((id) => {
-              const t = TABS.find((x) => x.id === id);
-              return <NavBtn key={id} active={screen === id} onClick={() => { setScreen(id); setMoreOpen(false); }}>{t.label}</NavBtn>;
-            })}
-            <NavBtn active={MORE.includes(screen) || moreOpen} onClick={() => setMoreOpen((o) => !o)}>
-              Setup{isSetupPhase && <span aria-label="still to do" style={{ color: GO }}> •</span>} {moreOpen ? "▲" : "▼"}
-            </NavBtn>
-          </div>
-
-          {moreOpen && (
-            <div style={{ display: "grid", gap: "6px", paddingBottom: "8px" }}>
-              {[["Get ready", GET_READY], ["Extras", EXTRAS]].map(([heading, ids]) => (
-                <div key={heading} style={{ display: "flex", alignItems: "center", gap: "4px", flexWrap: "wrap" }}>
-                  <span style={{ fontSize: "11px", fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: M, width: "72px" }}>{heading}</span>
-                  {ids.map((id) => {
-                    const t = TABS.find((x) => x.id === id);
-                    return <NavBtn key={id} active={screen === id} onClick={() => { setScreen(id); setMoreOpen(false); }}>{t.label}</NavBtn>;
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
+        <TopBar weekendId={weekendId} options={weekendOptions} onSwitch={switchWeekend} online={online} right={<SyncMarker />} />
       )}
 
       <UpdateBanner />
 
       {readOnly && !fullScreen && screen !== "scoring" && !READ_ONLY_SCREENS.includes(screen) && (
         <div style={{ maxWidth: "900px", margin: "12px auto 0", padding: "0 14px" }}>
-          <ArchivedNote>This weekend is archived — nothing here can be changed. Unarchive it from the header first.</ArchivedNote>
+          <ArchivedNote>This weekend is archived — nothing here can be changed. Unarchive it from More first.</ArchivedNote>
         </div>
       )}
 
@@ -368,6 +283,10 @@ export default function App() {
         </div>
       )}
 
+      {!fullScreen && !newWeekendOpen && <SectionTabs screen={screen} onGo={go} />}
+      {!fullScreen && !newWeekendOpen && screen !== "more" && sectionOf(screen) === "more" && <BackToMore onGo={go} />}
+
+      <div style={{ paddingBottom: fullScreen ? 0 : "calc(76px + env(safe-area-inset-bottom))" }}>
       {/* Setup screens: organizer sign-in once there are organizers, else the PIN */}
       {needsOrganizer ? (
         <OrganizerSignIn />
@@ -413,14 +332,22 @@ export default function App() {
               onCancel={() => setNewWeekendOpen(false)}
             />
           ) : (<>
+          {/* Home has two slots for cards built separately: tripInfo={<TripInfoCard … />} and weather={<WeatherCard … />}. */}
+          {screen === "home"        && <HomeScreen       event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} archived={curArchived} onGo={go} />}
+          {screen === "more"        && (
+            <MoreMenu onGo={go} organizerTools={organizerTools} canManage={canManage} onUnlock={() => go(UNLOCK_SCREEN)}
+              archived={curArchived} onNewWeekend={() => setNewWeekendOpen(true)} onToggleArchive={toggleArchive}
+              organizerEmail={gated && organizer ? user?.email : null} onSignOut={gated && organizer ? () => signOutOrganizer() : null}
+              syncText={saving ? "saving…" : lastSynced ? `synced ${syncAgo()}` : null} />
+          )}
           {screen === "setup"       && <SetupScreen      event={event} saveEvent={save} setAdminPin={setAdminPin} authed={authed} library={library} />}
           {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} />}
           {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} />}
           {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={!gated || organizer} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
-          {screen === "live"        && <LiveScreen        event={event} library={library} weekendLabel={(weekendIndex[weekendId] || {}).label} onExit={() => setScreen(lastScreen.current)} />}
+          {screen === "live"        && <LiveScreen        event={event} library={library} weekendLabel={weekendLabel} />}
           {screen === "leaderboard" && <LeaderboardScreen event={event} library={library} />}
-          {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={(weekendIndex[weekendId] || {}).label} canAct={!readOnly && (!gated || organizer)} />}
+          {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)} />}
           {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} />}
           {screen === "replay"      && <ReplayScreen      event={event} library={library} />}
           {screen === "thursday"    && <ThursdayScreen    event={event} saveEvent={save} />}
@@ -431,22 +358,10 @@ export default function App() {
           </Suspense>
         </div>
       )}
+      </div>
+
+      {!fullScreen && <BottomNav screen={screen} onGo={go} badge={{ more: setupDot }} />}
     </div>
   );
 }
 
-function NavBtn({ active, onClick, children }) {
-  return (
-    <button onClick={onClick} style={{
-      padding: "6px 12px", borderRadius: "20px",
-      border: `1px solid ${active ? GO : GOLD + "33"}`,
-      background: active ? GO + "22" : "transparent",
-      color: active ? GO : M,
-      fontFamily: FB, fontSize: "12px", letterSpacing: "0.05em",
-      textTransform: "uppercase", cursor: "pointer",
-      fontWeight: active ? 600 : 400,
-    }}>
-      {children}
-    </button>
-  );
-}

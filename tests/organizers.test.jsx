@@ -10,6 +10,7 @@ import GamesScreen from "../src/components/GamesScreen.jsx";
 import OrganizerSignIn from "../src/components/OrganizerSignIn.jsx";
 import { signOffStatus, signFields } from "../src/lib/signOff.js";
 import { applyFields } from "../src/lib/fieldPatch.js";
+import { ORGANIZER_SCREENS } from "../src/lib/navigation.js";
 
 const archive = JSON.parse(fs.readFileSync(path.join(process.cwd(), "archives/pocono-2026.json"), "utf8"));
 const LIB = archive.library;
@@ -114,8 +115,9 @@ describe("organizer-only controls", () => {
 describe("App wiring", () => {
   const APP = fs.readFileSync(path.join(process.cwd(), "src/App.jsx"), "utf8");
   it("puts only the setup screens behind organizer sign-in — never Scoring", () => {
-    expect(APP).toMatch(/needsOrganizer = gated && !organizer && \(GET_READY\.includes\(screen\)/);
-    expect(APP).toMatch(/const GET_READY = \["setup", "courses", "games", "pairings"\]/);
+    expect(APP).toMatch(/needsOrganizer = gated && !organizer && \(ORGANIZER_SCREENS\.includes\(screen\)/);
+    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings"]);
+    expect(ORGANIZER_SCREENS).not.toContain("scoring");
   });
 
   it("keeps the PIN only while nobody can sign in as an organizer", () => {

@@ -150,3 +150,9 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
+
+/* With the bottom bar showing, Scoring's floating lost-ball button sits above
+   it instead of on top of More. (On course the bar is hidden; untouched.) */
+.has-bottom-nav button[title="Start 3-min lost ball timer"] {
+  bottom: calc(76px + env(safe-area-inset-bottom)) !important;
+}

@@ -13,6 +13,7 @@ describe("Pinehurst Invitational setup", () => {
   it("is named and dated", () => {
     expect(w.name).toBe(LABEL);
     expect(w.dates).toBe("May 21–23, 2027");
+    expect(w.startDate).toBe("2027-05-21");
   });
 
   it("brings the 2026 field and buy-in, and none of 2026's results", () => {
