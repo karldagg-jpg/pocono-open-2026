@@ -12,6 +12,8 @@
 // Winnings screen are the same number once everyone has paid.
 import { gamblingPlayers } from "./golfLogic.js";
 
+// What's offered now, and everything an older record might say.
+export const PAY_CHOICES = ["cash", "zelle", "other"];
 export const PAY_METHODS = ["cash", "venmo", "zelle", "other"];
 export const PAY_LABELS = { cash: "Cash", venmo: "Venmo", zelle: "Zelle", other: "Other" };
 

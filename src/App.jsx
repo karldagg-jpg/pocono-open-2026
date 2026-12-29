@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
-import { onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { onSnapshot, setDoc, updateDoc, deleteField } from "firebase/firestore";
 import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN_EMAIL_KEY, weekendDoc, setActiveWeekendId, getActiveWeekendId, subscribeIndex, saveIndexEntry, saveIndexField, createWeekend, subscribeLibrary } from "./firebase/client";
 import { BG, CREAM, GOLD, M, R, FB, FD } from "./constants/theme";
 import ScoringScreen from "./components/ScoringScreen";
@@ -26,11 +26,15 @@ import TripInfoScreen from "./components/TripInfoScreen";
 import BuyInScreen from "./components/BuyInScreen";
 import IndexRequestsScreen from "./components/IndexRequestsScreen";
 import { loadMe } from "./lib/myTrip";
-import { BottomNav, SectionTabs, SaveStatus, MoreMenu, BackToMore } from "./components/AppNav";
-import { ORGANIZER_SCREENS, UNLOCK_SCREEN, sectionOf, isFullScreen, currentScreen } from "./lib/navigation";
+import { BottomNav, SectionTabs, SaveStatus, MoreMenu, BackLink } from "./components/AppNav";
+import { ORGANIZER_SCREENS, UNLOCK_SCREEN, isFullScreen, currentScreen } from "./lib/navigation";
+import { withDeletes } from "./lib/undo";
+import { loadPins, rememberPin, pinLevel, access, pinNeeded, setPinFields, SCORE_SCREENS } from "./lib/pins";
 
 // Screens nobody opens on the course load the first time they're opened,
 // which keeps the app itself small for the first tee.
+const OrganizeScreen = lazyScreen(() => import("./components/OrganizeScreen"));
+const AdvancedScreen = lazyScreen(() => import("./components/AdvancedScreen"));
 const SetupScreen = lazyScreen(() => import("./components/SetupScreen"));
 const CourseScreen = lazyScreen(() => import("./components/CourseScreen"));
 const PairingsScreen = lazyScreen(() => import("./components/PairingsScreen"));
@@ -48,7 +52,7 @@ const NewWeekendScreen = lazyScreen(() => import("./components/NewWeekendScreen"
 const SCREENS = [
   "home", "more",
   "live", "scoring", "scatts", "winnings", "replay",
-  "games", "pairings", "courses", "setup",
+  "organize", "advanced", "games", "pairings", "courses", "setup",
   "thursday", "sixies", "casual", "record",
   "tripinfo", "buyins", "indexreq",
 ];
@@ -65,13 +69,13 @@ const DEFAULT_EVENT = {
   pairings: {},
 };
 
-// Admin PIN — stored in Firestore as event.adminPin
-// Read-only screens (board, scatts, winnings) don't require PIN
+// Screens anyone can open. The rest need a PIN — see src/lib/pins.js.
 const READ_ONLY_SCREENS = ["home", "more", "live", "scatts", "winnings", "casual", "record"];
 
 export default function App() {
   const [screen, setScreenState] = useState("home");
   const [boardView, setBoardView] = useState("today");
+  const [setupRound, setSetupRound] = useState(null);   // the day a Setup screen was opened for
   // On course, Scoring takes the whole screen — no header, no tabs — the way
   // PVGC's play mode does. Remembered per phone.
   const [onCourse, setOnCourseState] = useState(() => {
@@ -87,8 +91,8 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [lastSynced, setLastSynced] = useState(null);
   const [pinInput, setPinInput] = useState("");
-  const [authed, setAuthed] = useState(() => localStorage.getItem("po_authed") === "true");
-  const [pinError, setPinError] = useState(false);
+  const [pins, setPins] = useState(() => loadPins());   // the PINs this phone has been given
+  const [pinError, setPinError] = useState("");
   const [weekendId, setWeekendId] = useState(() => getActiveWeekendId());
   const [weekendIndex, setWeekendIndex] = useState({});
   const [library, setLibrary] = useState({});
@@ -189,7 +193,8 @@ export default function App() {
     setEvent(updated);
     if (patch === true) return; // localOnly
     setSaving(true);
-    const firestoreData = (patch && typeof patch === "object") ? patch : updated;
+    // A field set to undefined is one Undo is taking away again.
+    const firestoreData = (patch && typeof patch === "object") ? withDeletes(patch, deleteField) : updated;
     try {
       await pendingWrites.track(updateDoc(weekendDoc(), firestoreData), "change");
       setLastSynced(new Date());
@@ -206,30 +211,34 @@ export default function App() {
     }
   }, []);
 
-  // PIN logic
+  // PIN logic — the rules are in src/lib/pins.js
   const eventPin = event.adminPin;
+  const authed = access(event, pins) === "admin";
   // Once there are organizers, setting up the weekend needs an organizer
   // signed in — the database enforces it too. Scoring stays open to everyone.
   const needsOrganizer = gated && !organizer && (ORGANIZER_SCREENS.includes(screen) || newWeekendOpen);
-  const needsPin = !gated && eventPin && !authed && !READ_ONLY_SCREENS.includes(screen);
+  const needsPin = !gated && pinNeeded(event, pins, screen, READ_ONLY_SCREENS);
+  const scoringPinWorks = !!event.scorePin && SCORE_SCREENS.includes(screen);
   const canManage = gated ? organizer : authed;
   // Whether More lists the setup screens. Same gate as opening them: signed-in
   // organizer, the PIN, or — with neither set up — open to everyone, as before.
   const organizerTools = canManage || (!gated && !eventPin);
 
   function checkPin() {
-    if (pinInput === eventPin) {
-      setAuthed(true);
-      localStorage.setItem("po_authed", "true");
-      setPinError(false);
-    } else {
-      setPinError(true);
-    }
+    const level = pinLevel(event, pinInput);
+    if (level) setPins((known) => rememberPin(known, level, pinInput));
+    setPinInput("");
+    setPinError(!level ? "Wrong PIN" : level === "score" && !scoringPinWorks ? "That PIN is for scoring. This page needs the organizer PIN." : "");
   }
 
-  async function setAdminPin(newPin) {
-    const patch = { adminPin: newPin || null };
-    await saveEvent({ ...event, ...patch }, patch);
+  // level "admin" or "score". Whoever sets a PIN stays signed in with it.
+  async function changePin(level, value) {
+    const r = setPinFields(event, level, value);
+    if (!r.ok) return r;
+    const admin = r.fields.adminPin || event.adminPin;
+    if (admin) setPins((known) => rememberPin(known, "admin", admin));
+    await save({ ...event, ...r.fields }, r.fields);
+    return r;
   }
 
   // Still being set up: no field yet, or a round without a course. (This used
@@ -243,8 +252,9 @@ export default function App() {
   // it has loaded, since before that every weekend looks empty.
   const setupDot = loaded && isSetupPhase && organizerTools;
 
-  function go(next) {
+  function go(next, { round = null } = {}) {
     setNewWeekendOpen(false);
+    setSetupRound(round);
     const to = currentScreen(next);
     setScreenState(SCREENS.includes(to) ? to : "home");
     // The old Leaderboard is the board's Weekend view.
@@ -299,7 +309,7 @@ export default function App() {
       )}
 
       {!fullScreen && !newWeekendOpen && <SectionTabs screen={screen} onGo={go} />}
-      {!fullScreen && !newWeekendOpen && screen !== "more" && sectionOf(screen) === "more" && <BackToMore onGo={go} />}
+      {!fullScreen && !newWeekendOpen && <BackLink screen={screen} onGo={go} />}
 
       <div style={{ paddingBottom: fullScreen ? 0 : "calc(76px + env(safe-area-inset-bottom))" }}>
       {/* Setup screens: organizer sign-in once there are organizers, else the PIN */}
@@ -307,13 +317,13 @@ export default function App() {
         <OrganizerSignIn />
       ) : needsPin ? (
         <div style={{ maxWidth: "360px", margin: "60px auto", padding: "30px 20px", textAlign: "center" }}>
-          <div style={{ fontFamily: FD, fontSize: "24px", color: CREAM, marginBottom: "8px" }}>Enter PIN</div>
+          <div style={{ fontFamily: FD, fontSize: "24px", color: CREAM, marginBottom: "8px" }}>{scoringPinWorks ? "Scoring PIN" : "Organizer PIN"}</div>
           <div style={{ fontSize: "13px", color: M, marginBottom: "20px" }}>
-            A PIN is required to edit scores and settings.
+            {scoringPinWorks ? "Enter it once and this phone can keep score." : event.scorePin || ORGANIZER_SCREENS.includes(screen) ? "Only whoever runs the weekend needs this page." : "It's needed to enter scores and change the setup."}
           </div>
           <input
             value={pinInput}
-            onChange={(e) => { setPinInput(e.target.value); setPinError(false); }}
+            onChange={(e) => { setPinInput(e.target.value); setPinError(""); }}
             onKeyDown={(e) => e.key === "Enter" && checkPin()}
             type="password"
             inputMode="numeric"
@@ -330,10 +340,10 @@ export default function App() {
             <button onClick={checkPin} className="btn" style={{ padding: "10px 30px" }}>Unlock</button>
           </div>
           {pinError && (
-            <div style={{ color: R, fontSize: "12px", marginTop: "10px" }}>Wrong PIN</div>
+            <div style={{ color: R, fontSize: "12px", marginTop: "10px" }}>{pinError}</div>
           )}
           <div style={{ marginTop: "24px", fontSize: "12px", color: M }}>
-            Read-only screens (Leaderboard, Scats, Winnings) are always accessible.
+            The board and the money are open to everyone.
           </div>
         </div>
       ) : (
@@ -358,23 +368,25 @@ export default function App() {
               syncText={saving ? "saving…" : lastSynced ? `synced ${syncAgo()}` : null}
               weekends={weekendOptions} weekendId={weekendId} onSwitchWeekend={switchWeekend} />
           )}
-          {screen === "setup"       && <SetupScreen      event={event} saveEvent={save} setAdminPin={setAdminPin} authed={authed} library={library} />}
-          {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} />}
-          {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} />}
-          {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={!gated || organizer} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
+          {screen === "organize"    && <OrganizeScreen    event={event} library={library} onGo={go} weekendLabel={weekendLabel} />}
+          {screen === "advanced"    && <AdvancedScreen    event={event} weekendLabel={weekendLabel} archived={readOnly} onGo={go} changePin={changePin} signIn={gated} />}
+          {screen === "setup"       && <SetupScreen       event={event} saveEvent={save} archived={readOnly} />}
+          {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} round={setupRound} archived={readOnly} />}
+          {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} library={library} round={setupRound} archived={readOnly} />}
+          {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={gated ? organizer : authed || !eventPin} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
             meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
           {screen === "live"        && <LiveScreen        event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} startView={boardView} />}
           {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)}
             canManage={canManage} meId={loadMe(weekendId, event?.players || [])} />}
-          {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} />}
+          {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} onGo={go} archived={readOnly} />}
           {screen === "replay"      && <ReplayScreen      event={event} library={library} />}
           {screen === "thursday"    && <ThursdayScreen    event={event} saveEvent={save} />}
           {screen === "sixies"      && <SixiesScreen      event={event} saveEvent={save} library={library} />}
           {screen === "casual"      && <CasualScreen      library={library} />}
-          {screen === "tripinfo"    && <TripInfoScreen    event={event} saveEvent={save} canManage={canManage} archived={curArchived} />}
-          {screen === "buyins"      && <BuyInScreen       event={event} saveEvent={save} canManage={canManage} archived={curArchived} />}
-          {screen === "indexreq"    && <IndexRequestsScreen event={event} saveEvent={save} canManage={canManage} archived={curArchived} />}
+          {screen === "tripinfo"    && <TripInfoScreen    event={event} saveEvent={save} canManage={organizerTools} onGo={go} archived={curArchived} />}
+          {screen === "buyins"      && <BuyInScreen       event={event} saveEvent={save} canManage={organizerTools} archived={curArchived} />}
+          {screen === "indexreq"    && <IndexRequestsScreen event={event} saveEvent={save} canManage={organizerTools} archived={curArchived} />}
           {screen === "record"      && <RecordScreen      event={event} library={library} weekendIndex={weekendIndex} weekendId={weekendId} />}
           </>)}
           </Suspense>

@@ -719,8 +719,8 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
           {onCourse && course && (() => {
             const hs = holeState(groupPlayers, course, scores, activeHole, useIndex);
             const bp = birdiePoolHole(groupPlayers, course, scores, activeHole);
-            const scattPot = games?.scatts?.potByRound?.[activeRound]
-              ?? (games?.scatts?.pot ? games.scatts.pot / roundCount(event) : 0);
+            const dayPot = games?.scatts?.potByRound?.[activeRound];
+            const scattPot = dayPot != null ? Number(dayPot) : (games?.scatts?.pot ? games.scatts.pot / roundCount(event) : 0);
             const worth = scattPot
               ? scattWorth(scores, course, playersAtRound(event, activeRound, gamblingPlayers(event)), scattPot, useIndex)
               : null;

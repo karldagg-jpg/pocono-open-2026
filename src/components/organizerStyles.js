@@ -2,7 +2,7 @@
 import { CREAM, G, R, FB } from "../constants/theme";
 
 export function readOnlyReason({ canManage, archived }) {
-  if (archived) return "This weekend is archived — nothing here can be changed. Unarchive it from the header first.";
+  if (archived) return "This weekend is archived — nothing here can be changed. Unarchive it from More first.";
   if (!canManage) return "Only an organizer can change this.";
   return null;
 }

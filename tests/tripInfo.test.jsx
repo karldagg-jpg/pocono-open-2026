@@ -114,18 +114,19 @@ describe("TripInfoCard", () => {
 
 describe("TripInfoScreen", () => {
   const event = { tripInfo: SAMPLE, startDate: "2027-05-21", rounds: { 1: {}, 2: {}, 3: {} } };
-  it("lets an organizer edit and save", () => {
+  it("lets an organizer edit, and saves without a button", () => {
     const out = html(<TripInfoScreen event={event} saveEvent={noop} canManage />);
     expect(out).toContain("<textarea");
     expect(out).not.toMatch(/<textarea[^>]*readonly/i);
-    expect(out).toContain(">Save<");
+    expect(out).toContain("Saves when you tap away");
+    expect(out).not.toContain(">Save<");
     expect(text(<TripInfoScreen event={event} saveEvent={noop} canManage />)).toContain("Round 1: Fri May 21 · Round 2: Sat May 22 · Round 3: Sun May 23");
   });
   it("is read-only when archived, or for a golfer", () => {
     for (const props of [{ canManage: true, archived: true }, { canManage: false }]) {
       const out = html(<TripInfoScreen event={event} saveEvent={noop} {...props} />);
       expect(out).toMatch(/<textarea[^>]*readonly/i);
-      expect(out).not.toContain(">Save<");
+      expect(out).not.toContain("Saves when you tap away");
     }
     expect(text(<TripInfoScreen event={event} saveEvent={noop} canManage archived />)).toContain("archived");
   });

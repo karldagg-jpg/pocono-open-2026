@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  SECTIONS, LABELS, ORGANIZER_SCREENS, MORE_GROUPS, UNLOCK_SCREEN,
+  SECTIONS, LABELS, ORGANIZER_SCREENS, SETUP_SCREENS, MORE_GROUPS, UNLOCK_SCREEN, backTo,
   visible, sectionOf, sectionTabs, sectionHome, moreMenu, isFullScreen,
 } from "../src/lib/navigation.js";
 
@@ -26,7 +26,7 @@ describe("sections", () => {
     expect(sectionOf("scoring")).toBe("score");
     for (const s of ["live", "leaderboard", "scatts"]) expect(sectionOf(s)).toBe("board");
     expect(sectionOf("winnings")).toBe("money");
-    for (const s of ["more", "thursday", "sixies", "casual", "replay", "record", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]) expect(sectionOf(s)).toBe("more");
+    for (const s of ["more", "thursday", "sixies", "casual", "replay", "record", "organize", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq", "advanced"]) expect(sectionOf(s)).toBe("more");
     expect(sectionOf("nonsense")).toBe("home");
   });
 
@@ -51,7 +51,7 @@ describe("the More menu", () => {
   it("groups the weekend games, the look back, then organizer tools", () => {
     expect(MORE_GROUPS.map((g) => g.title)).toEqual(["Weekend games", "Look back", "Organizer"]);
     const m = moreMenu({ organizerTools: true });
-    expect(m.map((g) => g.screens)).toEqual([["thursday", "sixies", "casual"], ["replay", "record"], ["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]]);
+    expect(m.map((g) => g.screens)).toEqual([["thursday", "sixies", "casual"], ["replay", "record"], ["organize"]]);
     expect(m.every((g) => !g.locked)).toBe(true);
   });
 
@@ -68,6 +68,12 @@ describe("the More menu", () => {
     expect(ORGANIZER_SCREENS).toContain(UNLOCK_SCREEN);
   });
 
+  it("goes back to Setup from a setup screen, and to More from the rest", () => {
+    for (const s of SETUP_SCREENS) expect(backTo(s), s).toBe("organize");
+    for (const s of ["organize", "thursday", "sixies", "casual", "replay"]) expect(backTo(s), s).toBe("more");
+    for (const s of ["home", "scoring", "live", "winnings", "more"]) expect(backTo(s), s).toBe(null);
+  });
+
   it("never hides what players use", () => {
     for (const s of ["home", "scoring", "live", "scatts", "winnings", "record", "thursday", "sixies", "casual", "replay"]) {
       expect(visible(s, { organizerTools: false }), s).toBe(true);
@@ -79,6 +85,7 @@ describe("the More menu", () => {
       ...SECTIONS.map((s) => sectionHome(s.id)),
       ...SECTIONS.flatMap((s) => sectionTabs(s.id, { organizerTools: true })),
       ...moreMenu({ organizerTools: true }).flatMap((g) => g.screens),
+      ...SETUP_SCREENS,   // from the Setup page; tests/organizeScreen.test.jsx taps through it
     ]);
     expect(all.filter((s) => !reach.has(s))).toEqual([]);
   });

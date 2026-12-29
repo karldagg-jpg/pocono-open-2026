@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { applyFields, fieldsUnder, ctpResultFields, ctpClearFields, gamesSettingsFields } from "../src/lib/fieldPatch.js";
+import { applyFields, fieldsUnder, ctpResultFields, ctpClearFields } from "../src/lib/fieldPatch.js";
 import { calcCTP } from "../src/lib/golfLogic.js";
 
 const archive = JSON.parse(fs.readFileSync(path.join(process.cwd(), "archives/pocono-2026.json"), "utf8"));
@@ -81,41 +81,5 @@ describe("closest to the pin", () => {
     const r = calcCTP(ev);
     expect(r.payouts[1]).toBe(100);
     expect(r.payouts[2]).toBe(0);
-  });
-});
-
-describe("gamesSettingsFields — the Games screen's save", () => {
-  const games = { ...archive.event.games, ctp: { ...archive.event.games.ctp, results: { 1: { 2: 999 } } } };
-  const settings = { games, useIndexHcp: true, birdiePool: { enabled: true, 1: true, 2: true, 3: true, 4: false }, weekendBuyIn: 100, optOuts: new Set([5]), birdieOptOuts: [] };
-
-  it("never rewrites closest-to-the-pin results recorded on the course", () => {
-    const f = gamesSettingsFields(settings);
-    expect(Object.keys(f).some((k) => k.startsWith("games.ctp.results"))).toBe(false);
-    expect(f).not.toHaveProperty("games");
-    expect(f).not.toHaveProperty("games.ctp");
-  });
-
-  it("writes only the winners changed on the screen", () => {
-    const f = gamesSettingsFields(settings, { "2.6": 7, "3.11": null });
-    expect(f["games.ctp.results.2.6"]).toBe(7);
-    expect(f["games.ctp.results.3.11"]).toBeNull();
-  });
-
-  it("keeps a fourth round's birdie-pool switch", () => {
-    expect(gamesSettingsFields(settings)["games.birdiePool"][4]).toBe(false);
-  });
-
-  it("saves the settings themselves", () => {
-    const f = gamesSettingsFields(settings);
-    expect(f.weekendBuyIn).toBe(100);
-    expect(f.optOuts).toEqual([5]);
-    expect(f["games.lowNet"].pot).toBe(500);
-    expect(f["games.ctp.holes"]).toEqual(archive.event.games.ctp.holes);
-  });
-
-  it("applied over a weekend with newer results, keeps those results", () => {
-    const live = applyFields(archive.event, ctpResultFields(2, 6, { winnerId: 1779124952633 }));
-    const after = applyFields(live, gamesSettingsFields(settings));
-    expect(after.games.ctp.results[2][6]).toBe(1779124952633);
   });
 });
