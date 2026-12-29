@@ -149,3 +149,20 @@ export function positionDelta(previousRows, currentRows) {
   }
   return out;
 }
+
+/**
+ * Places gained or lost on the weekend board since the round before the latest
+ * one with scores: { [playerId]: +2 | 0 | -1 }. Someone who hadn't played yet
+ * has no earlier place, so they're left out. Empty during the first round.
+ */
+export function weekendMovement(weekend) {
+  const rows = weekend?.rows || [];
+  const latest = (weekend?.roundIds || []).reduce((last, _, i) => (rows.some((r) => r.byRound[i]) ? i : last), -1);
+  if (latest < 1) return {};
+  const before = rankByNetToPar(rows.map((r) => {
+    const played = r.byRound.slice(0, latest).filter(Boolean);
+    return { player: r.player, started: played.length > 0, netToPar: played.reduce((s, x) => s + x.netToPar, 0), thru: played.reduce((s, x) => s + x.thru, 0) };
+  }));
+  const was = Object.fromEntries(before.filter((r) => r.started).map((r) => [r.player.id, r.position]));
+  return Object.fromEntries(rows.filter((r) => r.started && was[r.player.id]).map((r) => [r.player.id, was[r.player.id] - r.position]));
+}

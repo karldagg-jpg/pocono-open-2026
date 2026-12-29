@@ -97,7 +97,7 @@ describe("the app hides its bars on course", () => {
 
   it("keeps the bars on the Live board — it's the first tab of Board", () => {
     // Live used to fill the screen with a "‹ Menu" button; as a tab it would
-    // hide the Leaderboard and Scats tabs next to it.
+    // hide the Scats tab next to it.
     expect(APP).not.toMatch(/<LiveScreen[^>]*onExit=/);
   });
 });

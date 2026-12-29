@@ -127,11 +127,11 @@ describe("what the card shows", () => {
     ]);
   });
 
-  it("too far out: fetches nothing and says when the forecast starts", () => {
+  it("too far out: fetches nothing and shows nothing", () => {
     expect(placesToFetch(days, "2026-12-29")).toEqual([]);
     const rows = weatherRows(days, { today: "2026-12-29" });
     expect(rows.map((r) => r.kind)).toEqual(["soon", "soon", "soon"]);
-    expect(text(<WeatherView rows={rows} />)).toBe("Weather Forecast from May 6.");
+    expect(renderToStaticMarkup(<WeatherView rows={rows} />)).toBe("");
   });
 
   it("inside the window: one fetch per course, then the forecast", () => {
@@ -153,7 +153,7 @@ describe("what the card shows", () => {
   it("offline or failed: a quiet line, never an error", () => {
     const today = "2027-05-20";
     const failed = Object.fromEntries(placesToFetch(days, today).map((p) => [p.key, true]));
-    expect(text(<WeatherView rows={weatherRows(days, { today, failed })} />)).toBe("Weather Forecast unavailable right now.");
+    expect(text(<WeatherView rows={weatherRows(days, { today, failed })} />)).toBe("Forecast Forecast unavailable right now.");
     // Some failed, some loading
     const one = { [placesToFetch(days, today)[0].key]: true };
     const t = text(<WeatherView rows={weatherRows(days, { today, failed: one })} />);
@@ -164,6 +164,7 @@ describe("what the card shows", () => {
   it("partway in: only some rounds forecast yet", () => {
     const rows = weatherRows(days, { today: "2027-05-07" });
     expect(rows.map((r) => r.kind)).toEqual(["loading", "loading", "soon"]);
+    expect(text(<WeatherView rows={rows} />)).toContain("Forecast from May 8");
   });
 
   it("renders nothing without a start date, or once the trip is over", () => {
@@ -175,11 +176,16 @@ describe("what the card shows", () => {
     const ev = { startDate: "2027-05-21", rounds: { 1: { courseId: "1" }, 2: {} }, courses: archive.event.courses };
     const rows = weatherRows(roundDays(ev, {}), { today: "2027-05-20" });
     expect(rows.map((r) => r.kind)).toEqual(["noplace", "nocourse"]);
-    expect(text(<WeatherView rows={rows} />)).toContain("No forecast for this course");
+    // Nothing to forecast anywhere: no card. Beside a round that has one, it says so.
+    expect(renderToStaticMarkup(<WeatherView rows={rows} />)).toBe("");
+    const mixed = weatherRows([...roundDays(PINEHURST, LIB).slice(0, 1), ...roundDays(ev, {})], { today: "2027-05-20" });
+    expect(text(<WeatherView rows={mixed} />)).toContain("No forecast for this course");
+    // Far off, a round without a course is just far off.
+    expect(weatherRows(roundDays(ev, {}), { today: "2026-12-29" }).map((r) => r.kind)).toEqual(["soon", "soon"]);
   });
 
   it("the full card renders on the server (no fetch) and on the 2026 weekend", () => {
-    expect(text(<WeatherCard event={PINEHURST} library={LIB} today="2026-12-29" />)).toBe("Weather Forecast from May 6.");
+    expect(renderToStaticMarkup(<WeatherCard event={PINEHURST} library={LIB} today="2026-12-29" />)).toBe("");
     expect(renderToStaticMarkup(<WeatherCard event={archive.event} library={archive.library} />)).toBe("");
     expect(renderToStaticMarkup(<WeatherCard event={{}} />)).toBe("");
     expect(text(<WeatherCard event={PINEHURST} library={LIB} today="2027-05-20" />)).toContain("Getting the forecast");

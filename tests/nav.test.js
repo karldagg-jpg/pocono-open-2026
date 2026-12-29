@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { SECTIONS, ORGANIZER_SCREENS, moreMenu, sectionTabs, sectionHome } from "../src/lib/navigation.js";
+import { SECTIONS, ORGANIZER_SCREENS, moreMenu, sectionTabs, sectionHome, currentScreen } from "../src/lib/navigation.js";
 
 // Live and Casual were built, routed, deployed — and unreachable, because they
 // were never added to the nav lists. Nothing failed: the build was clean, the
@@ -11,7 +11,8 @@ import { SECTIONS, ORGANIZER_SCREENS, moreMenu, sectionTabs, sectionHome } from 
 // about the source of truth for the nav, not about what React does with it.
 const APP = fs.readFileSync(path.join(process.cwd(), "src/App.jsx"), "utf8");
 
-// The fourteen screens the app had before the bottom bar. None may be lost.
+// The fourteen screens the app had before the bottom bar. None may be lost:
+// each still opens, itself or the screen it was folded into.
 const ORIGINAL_TABS = ["live", "leaderboard", "scoring", "scatts", "winnings", "replay", "games", "pairings", "courses", "setup", "thursday", "sixies", "casual", "record"];
 
 const screens = (() => {
@@ -31,7 +32,7 @@ const reachable = new Set([
 
 describe("every screen can actually be opened", () => {
   it("still has every screen it had before the bottom bar", () => {
-    for (const id of ORIGINAL_TABS) expect(screens, id).toContain(id);
+    for (const id of ORIGINAL_TABS) expect(screens, id).toContain(currentScreen(id));
   });
 
   it("puts every screen in exactly one section", () => {
@@ -52,6 +53,15 @@ describe("every screen can actually be opened", () => {
     for (const id of screens) {
       expect(APP, `no route for "${id}"`).toMatch(new RegExp(`screen === "${id}"`));
     }
+  });
+});
+
+describe("the old Leaderboard", () => {
+  it("lands on the board's Weekend view, not a blank page or Home", () => {
+    expect(currentScreen("leaderboard")).toBe("live");
+    expect(APP).toMatch(/const to = currentScreen\(next\);\s*setScreenState\(SCREENS\.includes\(to\) \? to : "home"\);/);
+    expect(APP).toMatch(/setBoardView\(next === "leaderboard" \? "weekend" : "today"\)/);
+    expect(APP).toMatch(/<LiveScreen [^>]*startView=\{boardView\}/);
   });
 });
 

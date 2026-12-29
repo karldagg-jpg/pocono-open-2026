@@ -12,7 +12,7 @@
 // evening in Pennsylvania is already Saturday.
 import { getEffectiveHcp } from "./golfLogic.js";
 import { playersAtRound } from "./handicapLock.js";
-import { roundIds } from "./rounds.js";
+import { roundIds, isFinalRound } from "./rounds.js";
 import { coursesFor, roundStarted } from "./courses.js";
 import { groupList } from "./pairings.js";
 import { liveRound, liveWeekend } from "./liveBoard.js";
@@ -163,6 +163,28 @@ export function myGroup(event, roundId, playerId) {
 }
 
 /**
+ * This player's group in each round whose groups are out, and the rounds still
+ * to come. The last round is paired off the standings, so it says so.
+ *   → { set: [{ roundId, day, players }], toCome: "Sat to come · Sun set by the standings" }
+ * players is the whole group with this player first, or null if they aren't in one.
+ */
+export function myGroups(event, playerId) {
+  const ids = roundIds(event);
+  const me = (event?.players || []).find((p) => p.id === playerId) || null;
+  const day = (r) => { const d = roundDate(event, r); return d ? weekday(d) : `R${r}`; };
+  const isSet = (r) => groupList(event?.pairings, r).some((g) => (g || []).length > 0);
+  const set = ids.filter(isSet).map((r) => {
+    const g = myGroup(event, r, playerId);
+    return { roundId: r, day: day(r), players: g && me ? [me, ...g.others] : null };
+  });
+  const open = ids.filter((r) => !isSet(r));
+  const final = ids.length > 1 ? open.find((r) => isFinalRound(event, r)) : undefined;
+  const rest = open.filter((r) => r !== final).map(day);
+  const list = rest.length > 1 ? `${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}` : rest[0];
+  return { set, toCome: [list && `${list} to come`, final != null && `${day(final)} set by the standings`].filter(Boolean).join(" · ") };
+}
+
+/**
  * One line per round for this player: the day, the course and tees, and the
  * strokes they get there — the same number Scoring gives them, off the index
  * locked for that round when it's locked.
@@ -271,9 +293,11 @@ export function moneyText(n, { signed = false } = {}) {
 }
 
 // ── Who's holding the phone ──────────────────────────────────────────────────
-// Remembered per weekend, since the field changes from trip to trip. The Live
-// board already remembers one "me" for the phone (pocono:meId); Home starts
-// from that when it names someone in this weekend's field, and keeps it in step.
+// Asked once, on Home or the Board, and remembered per weekend, since the field
+// changes from trip to trip. The board used to keep its own pick for the whole
+// phone (pocono:meId). When a weekend has no answer yet and that pick is in its
+// field, it's carried over, so nobody is asked again. Scoring still reads the
+// old key, so it's kept in step.
 
 export const meKey = (weekendId) => `pocono:home:me:${weekendId || "default"}`;
 const LIVE_ME = "pocono:meId";
@@ -287,11 +311,15 @@ function storage(store) {
 export function loadMe(weekendId, players = [], store) {
   const s = storage(store);
   if (!s) return null;
-  const ids = new Set((players || []).map((p) => String(p.id)));
+  const inField = (raw) => (raw == null ? null : (players || []).find((p) => String(p.id) === String(raw))?.id ?? null);
   try {
-    for (const raw of [s.getItem(meKey(weekendId)), s.getItem(LIVE_ME)]) {
-      if (raw != null && ids.has(String(raw))) return (players || []).find((p) => String(p.id) === String(raw)).id;
+    const here = inField(s.getItem(meKey(weekendId)));
+    if (here != null) return here;
+    const old = inField(s.getItem(LIVE_ME));
+    if (old != null) {
+      try { s.setItem(meKey(weekendId), String(old)); } catch { /* storage full: ask the old key again next time */ }
     }
+    return old;
   } catch { /* private mode */ }
   return null;
 }
@@ -301,7 +329,7 @@ export function saveMe(weekendId, playerId, store) {
   const s = storage(store);
   if (!s) return;
   try {
-    if (playerId == null) { s.removeItem(meKey(weekendId)); return; }
+    if (playerId == null) { s.removeItem(meKey(weekendId)); s.removeItem(LIVE_ME); return; }
     s.setItem(meKey(weekendId), String(playerId));
     s.setItem(LIVE_ME, String(playerId));
   } catch { /* private mode */ }

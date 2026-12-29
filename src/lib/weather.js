@@ -211,9 +211,9 @@ export function weatherRows(days, { today, forecasts = {}, failed = {} } = {}) {
     const base = { roundId: d.roundId, date: d.date, day: formatDay(d.date), courseName: d.courseName, place: d.coords?.place || null };
     const state = forecastState(d.date, today);
     if (state === "past") return { ...base, kind: "past" };
+    if (state === "soon") return { ...base, kind: "soon", from: forecastFrom(d.date), fromLabel: formatShortDate(forecastFrom(d.date)) };
     if (!d.course) return { ...base, kind: "nocourse" };
     if (!d.coords) return { ...base, kind: "noplace" };
-    if (state === "soon") return { ...base, kind: "soon", from: forecastFrom(d.date), fromLabel: formatShortDate(forecastFrom(d.date)) };
     const key = coordKey(d.coords);
     if (failed[key]) return { ...base, kind: "failed" };
     const f = forecasts[key]?.[d.date];

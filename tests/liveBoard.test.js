@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import {
   holesThrough, strokesThrough, parThrough, playerRoundState,
-  rankByNetToPar, liveRound, liveWeekend, positionDelta,
+  rankByNetToPar, liveRound, liveWeekend, positionDelta, weekendMovement,
 } from "../src/lib/liveBoard.js";
 import { calcLeaderboard, getEffectiveHcp, totalPar } from "../src/lib/golfLogic.js";
 
@@ -310,5 +310,18 @@ describe("positionDelta", () => {
   it("handles missing input", () => {
     expect(positionDelta(null, rows([[1, 1]]))[1]).toBe(0);
     expect(positionDelta(rows([[1, 1]]), null)).toEqual({});
+  });
+});
+
+describe("weekendMovement", () => {
+  const row = (id, ...nets) => ({ player: { id }, started: true, byRound: nets.map((n) => (n == null ? null : { netToPar: n, thru: 18 })) });
+  const wk = (...rows) => ({ roundIds: ["1", "2"], rows: rows.map((r, i) => ({ ...r, position: i + 1 })) });
+  it("compares with the standings before the latest round", () => {
+    expect(weekendMovement(wk(row("a", 3, -4), row("b", 1, 0), row("c", 5, 0)))).toEqual({ a: 1, b: -1, c: 0 });
+  });
+  it("gives no arrow to someone with no earlier place, or in round one", () => {
+    expect(weekendMovement(wk(row("a", null, -4), row("b", 1, 0)))).toEqual({ b: -1 });
+    expect(weekendMovement(wk(row("a", 1, null), row("b", 2, null)))).toEqual({});
+    expect(weekendMovement(null)).toEqual({});
   });
 });

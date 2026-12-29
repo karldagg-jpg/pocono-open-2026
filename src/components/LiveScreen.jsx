@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { liveRound, liveWeekend, positionDelta } from "../lib/liveBoard";
+import { liveRound, liveWeekend, positionDelta, rankByNetToPar, weekendMovement } from "../lib/liveBoard";
 import { boardRecap, tickerMoments } from "../lib/boardRecap";
 import { totalPar } from "../lib/golfLogic";
 import MomentsTicker from "./MomentsTicker";
 import { coursesFor } from "../lib/courses";
+import { fmtIndex } from "../lib/format";
+import { loadMe, saveMe } from "../lib/myTrip";
 
 // Broadcast-style board. Deliberately dark and self-contained rather than using
 // the app's light theme — it's meant to be readable across a room or one-handed
@@ -25,17 +27,17 @@ const BAND = "rgba(31,122,72,.10)";
 const fmtToPar = (n) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 const scoreColor = (n) => (n < 0 ? UNDER : n === 0 ? INK : OVER);
 
-export default function LiveScreen({ event, library, meId: meIdProp, weekendLabel, onExit = null }) {
-  // The app has no sign-in, so the board asks once who's looking and remembers
-  // it. Without this the "your row" highlight could never fire.
-  const [pickedMe, setPickedMe] = useState(() => {
-    try { const v = localStorage.getItem("pocono:meId"); return v ? Number(v) : null; } catch { return null; }
-  });
-  const meId = meIdProp ?? pickedMe;
+// startView: "today" | "weekend" | "gross" — which board to open on.
+export default function LiveScreen({ event, library, weekendId, meId: meIdProp, weekendLabel, startView = "today", onExit = null }) {
+  // The same player Home remembers for this weekend. Only asked here when
+  // nobody has said yet.
+  const players = event.players || [];
+  const [pickedMe, setPickedMe] = useState(null);
+  const meId = meIdProp ?? loadMe(weekendId, players) ?? pickedMe;
   function pickMe(v) {
-    const id = v ? Number(v) : null;
+    const id = players.find((p) => String(p.id) === String(v))?.id ?? null;
+    saveMe(weekendId, id);
     setPickedMe(id);
-    try { id ? localStorage.setItem("pocono:meId", String(id)) : localStorage.removeItem("pocono:meId"); } catch {}
   }
 
   // The stored event doc has no name field, so fall back to the index label.
@@ -60,7 +62,8 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
     return last;
   }, [ev, roundIds]);
 
-  const [view, setView] = useState("today");   // today | weekend | gross
+  const [view, setView] = useState(startView);
+  const [showWaiting, setShowWaiting] = useState(false);
   const [roundId, setRoundId] = useState(liveRoundId);
   useEffect(() => { setRoundId(liveRoundId); }, [liveRoundId]);
 
@@ -72,34 +75,32 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
     if (!round) return [];
     if (view !== "gross") return round.rows;
     // Gross view: same field, ranked on raw strokes rather than net.
-    return [...round.rows]
-      .sort((a, b) => {
-        if (a.started !== b.started) return a.started ? -1 : 1;
-        return a.toPar - b.toPar || b.thru - a.thru;
-      })
-      .map((r, i) => ({ ...r, position: r.started ? i + 1 : null }));
+    return rankByNetToPar(round.rows.map((r) => ({ ...r, netToPar: r.toPar })));
   }, [view, round, weekend]);
 
-  // Movement arrows: compare against the positions from the previous update.
-  const prevRef = useRef([]);
+  // Today and Gross: movement since the previous update of the same board.
+  const board = `${view}:${roundId}`;
+  const prevRef = useRef({ board, rows: [] });
   const [delta, setDelta] = useState({});
   useEffect(() => {
-    setDelta(positionDelta(prevRef.current, rows));
-    prevRef.current = rows;
-  }, [rows]);
+    setDelta(prevRef.current.board === board ? positionDelta(prevRef.current.rows, rows) : {});
+    prevRef.current = { board, rows };
+  }, [rows, board]);
+  // Weekend: places moved since the last round.
+  const moved = useMemo(() => weekendMovement(weekend), [weekend]);
+  const recap = useMemo(() => boardRecap(ev, roundId), [ev, roundId]);
+  const ticker = useMemo(() => tickerMoments(ev, roundId), [ev, roundId]);
 
   if (!roundIds.length) {
     return <Empty onExit={onExit}>No rounds set up yet. Add one on the Courses tab.</Empty>;
   }
-  if (view !== "weekend" && !round) {
-    return <Empty onExit={onExit}>Round {roundId} has no course assigned yet.</Empty>;
-  }
-
   const anyLive = round?.anyInProgress;
   const par = round?.course ? totalPar(round.course) : null;
   const scoreOf = (r) => (view === "gross" ? r.toPar : r.netToPar);
-  const recap = useMemo(() => boardRecap(ev, roundId), [ev, roundId]);
-  const ticker = useMemo(() => tickerMoments(ev, roundId), [ev, roundId]);
+  const noCourse = view !== "weekend" && !round;
+  // Only people with scores are ranked; the rest fold into one line.
+  const ranked = rows.filter((r) => r.started);
+  const waiting = rows.filter((r) => !r.started);
 
   return (
     <div style={{ background: BOARD, color: INK, borderRadius: "14px", overflow: "hidden", maxWidth: "760px", margin: "0 auto" }}>
@@ -128,17 +129,14 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
         </div>
       </div>
 
-      {/* ── Who's looking ──
-          The board highlights your own row, but the picker used to sit under
-          all twelve players where nobody found it. Asked once, up top; after
-          that it lives quietly in the footer. */}
-      {meId == null && (event.players || []).length > 0 && (
+      {/* ── Who's looking ── asked only when neither Home nor this board knows. */}
+      {meId == null && players.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", background: "rgba(31,122,72,.22)", borderBottom: `1px solid ${LINE}` }}>
           <label htmlFor="po-me" style={{ fontSize: "14px", fontWeight: 700, color: INK, flex: 1 }}>Which one are you?</label>
           <select id="po-me" value="" onChange={(e) => pickMe(e.target.value)}
             style={{ background: "#fff", color: "#1a1f1a", border: "none", borderRadius: "8px", padding: "7px 10px", fontSize: "14px", fontWeight: 600 }}>
             <option value="">Pick your name</option>
-            {(event.players || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
       )}
@@ -182,7 +180,7 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
           <button key={id} onClick={() => setView(id)}
             style={{
               flex: 1, textAlign: "center", padding: "7px", borderRadius: "7px", cursor: "pointer",
-              border: "none", fontFamily: "inherit", fontSize: "12px", fontWeight: 700,
+              border: "none", fontFamily: "inherit", fontSize: "13px", fontWeight: 700, minHeight: "40px",
               background: view === id ? "#1f7a48" : "rgba(255,255,255,.07)",
               color: view === id ? INK : MUTED,
             }}>{label}</button>
@@ -194,8 +192,8 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
           {roundIds.map((id) => (
             <button key={id} onClick={() => setRoundId(id)}
               style={{
-                padding: "4px 11px", borderRadius: "6px", cursor: "pointer", border: "none",
-                fontFamily: "inherit", fontSize: "11px", fontWeight: 700,
+                padding: "8px 14px", borderRadius: "6px", cursor: "pointer", border: "none",
+                fontFamily: "inherit", fontSize: "12px", fontWeight: 700,
                 background: roundId === id ? "rgba(255,255,255,.16)" : "transparent",
                 color: roundId === id ? INK : DIM,
               }}>R{id}</button>
@@ -203,55 +201,64 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
         </div>
       )}
 
-      <div style={{ display: "flex", gap: "10px", padding: "12px 14px 6px", fontSize: "10.5px", fontWeight: 700, letterSpacing: ".09em", color: DIM, textTransform: "uppercase" }}>
-        <span style={{ width: "26px" }} />
-        <span style={{ flex: 1 }}>Player</span>
-        <span style={{ width: "46px", textAlign: "center" }}>Thru</span>
-        <span style={{ width: "50px", textAlign: "right" }}>{view === "gross" ? "Gross" : "Net"}</span>
-        {/* Movement since the last update: ▲ up the board, ▼ down. */}
-        <span style={{ width: "16px", textAlign: "center", letterSpacing: 0 }} title="Movement" aria-label="Movement">±</span>
-      </div>
+      {noCourse && <Quiet>Round {roundId} has no course assigned yet.</Quiet>}
+      {!noCourse && !ranked.length && <Quiet>No scores yet.</Quiet>}
 
-      {rows.map((r, i) => {
-        const d = delta[r.player.id] || 0;
-        const me = meId && r.player.id === meId;
-        return (
-          <div key={r.player.id}
-            style={{
-              display: "flex", alignItems: "center", gap: "10px",
-              padding: "9px 14px", borderTop: `1px solid ${LINE}`,
-              background: me ? HILITE : i % 2 ? BAND : "transparent",
-              opacity: r.started ? 1 : 0.45,
-            }}>
-            <div style={{ width: "26px", fontSize: "15px", fontWeight: 800, fontVariantNumeric: "tabular-nums", color: GOLDL }}>
-              {r.started ? `${r.tied ? "T" : ""}${r.position}` : "–"}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: "16px", fontWeight: 600 }}>{r.player.name}</div>
-              <div style={{ fontSize: "12px", fontWeight: 500, color: DIM, marginTop: "3px" }}>
-                {view === "weekend"
-                  ? `${r.roundsStarted} of ${weekend.roundIds.length} rounds`
-                  : r.started ? `Plays off ${r.courseHcp}` : "Not started"}
-              </div>
-            </div>
-            <div style={{ width: "46px", textAlign: "center", fontSize: "12px", fontWeight: 600, color: MUTED, fontVariantNumeric: "tabular-nums" }}>
-              {r.started ? (r.complete ? "F" : r.thru) : "–"}
-            </div>
-            <div style={{ width: "50px", textAlign: "right", fontSize: "19px", fontWeight: 800, fontVariantNumeric: "tabular-nums", color: r.started ? scoreColor(scoreOf(r)) : DIM }}>
-              {r.started ? fmtToPar(scoreOf(r)) : "–"}
-            </div>
-            <div style={{ width: "16px", textAlign: "center", fontSize: "11px", fontWeight: 700, color: d > 0 ? UNDER : d < 0 ? OVER : "#4a6b57" }}
-              aria-label={d > 0 ? `Up ${d}` : d < 0 ? `Down ${-d}` : "No change"}>
-              {d > 0 ? "▲" : d < 0 ? "▼" : "–"}
-            </div>
+      {ranked.length > 0 && view === "weekend" && (
+        <WeekendRows rows={ranked} roundIds={weekend.roundIds} moved={moved} meId={meId} />
+      )}
+      {ranked.length > 0 && view !== "weekend" && (
+        <>
+          <div style={head}>
+            <span style={{ width: "26px" }} />
+            <span style={{ flex: 1 }}>Player</span>
+            <span style={{ width: "46px", textAlign: "center" }}>Thru</span>
+            <span style={{ width: "50px", textAlign: "right" }}>{view === "gross" ? "Gross" : "Net"}</span>
+            {/* Movement since the last update: ▲ up the board, ▼ down. */}
+            <span style={{ width: "16px", textAlign: "center", letterSpacing: 0 }} title="Movement" aria-label="Movement">±</span>
           </div>
-        );
-      })}
+          {ranked.map((r, i) => {
+            const d = delta[r.player.id] || 0;
+            return (
+              <div key={r.player.id} {...mine(r, meId)} style={{ ...rowStyle(r, i, meId), display: "flex", alignItems: "center", gap: "10px" }}>
+                <div style={{ ...place, width: "26px" }}>{placeOf(r)}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={nameStyle}>{r.player.name}</div>
+                  <div style={{ fontSize: "12px", fontWeight: 500, color: DIM, marginTop: "3px" }}>Plays off {r.courseHcp}</div>
+                </div>
+                <div style={{ width: "46px", textAlign: "center", fontSize: "12px", fontWeight: 600, color: MUTED, fontVariantNumeric: "tabular-nums" }}>
+                  {r.complete ? "F" : r.thru}
+                </div>
+                <div style={{ ...score, width: "50px", color: scoreColor(scoreOf(r)) }}>{fmtToPar(scoreOf(r))}</div>
+                <Moved d={d} width="16px" />
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {/* ── Yet to tee off ── one line, opened by tapping. */}
+      {waiting.length > 0 && (
+        <>
+          <button onClick={() => setShowWaiting((v) => !v)} aria-expanded={showWaiting}
+            style={{ display: "flex", alignItems: "center", gap: "6px", width: "100%", minHeight: "46px", padding: "0 14px", border: "none", borderTop: `1px solid ${LINE}`, background: "transparent", color: "#cfe3d6", fontFamily: "inherit", fontSize: "14px", fontWeight: 600, textAlign: "left", cursor: "pointer" }}>
+            {waiting.length} not started
+            <span aria-hidden="true" style={{ transform: showWaiting ? "rotate(90deg)" : "none" }}>›</span>
+          </button>
+          {showWaiting && waiting.map((r) => (
+            <div key={r.player.id} {...mine(r, meId)} style={{ ...nameStyle, padding: "9px 14px", borderTop: `1px solid ${LINE}`, fontSize: "15px", color: MUTED, background: sameMe(r, meId) ? HILITE : "transparent" }}>
+              {r.player.name}
+            </div>
+          ))}
+        </>
+      )}
 
       <div style={{ padding: "10px 14px", background: BAR, fontSize: "12px", lineHeight: 1.5, color: DIM, borderTop: "1px solid rgba(255,255,255,.08)" }}>
         {view === "gross"
           ? "Gross to par over holes played."
-          : "Net to par — handicap strokes counted on the holes actually played."}
+          : view === "weekend"
+            ? "To par counts every hole played. Net adds up finished rounds. Arrows show places moved since the last round."
+            : "Net to par — handicap strokes counted on the holes actually played."}
         {view !== "weekend" && round && ` · ${round.playersStarted} of ${rows.length} started`}
         {meId != null && (
         <div style={{ marginTop: "7px", display: "flex", alignItems: "center", gap: "7px" }}>
@@ -262,7 +269,7 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
               borderRadius: "6px", padding: "4px 7px", fontSize: "12px", outline: "none",
             }}>
             <option value="">nobody</option>
-            {(event.players || []).map((p) => (
+            {players.map((p) => (
               <option key={p.id} value={p.id} style={{ color: "#000" }}>{p.name}</option>
             ))}
           </select>
@@ -274,6 +281,76 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
     </div>
   );
 }
+
+const head = { display: "flex", gap: "10px", padding: "12px 14px 6px", fontSize: "10.5px", fontWeight: 700, letterSpacing: ".09em", color: DIM, textTransform: "uppercase" };
+const place = { fontSize: "15px", fontWeight: 800, fontVariantNumeric: "tabular-nums", color: GOLDL, whiteSpace: "nowrap" };
+const nameStyle = { fontSize: "16px", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+const score = { textAlign: "right", fontSize: "19px", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" };
+
+const sameMe = (r, meId) => meId != null && String(r.player.id) === String(meId);
+const mine = (r, meId) => (sameMe(r, meId) ? { "data-you": "true" } : {});
+const placeOf = (r) => `${r.tied ? "T" : ""}${r.position}`;
+const rowStyle = (r, i, meId) => ({ padding: "9px 14px", borderTop: `1px solid ${LINE}`, background: sameMe(r, meId) ? HILITE : i % 2 ? BAND : "transparent" });
+
+/** The whole weekend: place, net strokes, to par and movement, with every round underneath. */
+function WeekendRows({ rows, roundIds, moved, meId }) {
+  return (
+    <>
+      <div style={{ ...head, gap: "8px" }}>
+        <span style={{ width: "28px" }} />
+        <span style={{ flex: 1 }}>Player</span>
+        <span style={{ width: "40px", textAlign: "right" }}>Net</span>
+        <span style={{ width: "54px", textAlign: "right", whiteSpace: "nowrap" }}>To par</span>
+        <span style={{ width: "28px", textAlign: "right", letterSpacing: 0 }} title="Movement" aria-label="Movement">±</span>
+      </div>
+      {rows.map((r, i) => {
+        const done = r.byRound.filter((x) => x?.complete);
+        return (
+          <div key={r.player.id} {...mine(r, meId)} style={rowStyle(r, i, meId)}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <div style={{ ...place, width: "28px" }}>{placeOf(r)}</div>
+              <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: "7px" }}>
+                <span style={{ ...nameStyle, minWidth: 0 }}>{r.player.name}</span>
+                <span style={{ fontSize: "12px", color: DIM, flexShrink: 0 }} aria-label={`Index ${fmtIndex(r.player.hcpIndex)}`}>{fmtIndex(r.player.hcpIndex)}</span>
+              </div>
+              <div style={{ width: "40px", textAlign: "right", fontSize: "15px", fontWeight: 600, color: MUTED, fontVariantNumeric: "tabular-nums" }}>
+                {done.length ? done.reduce((n, x) => n + x.net, 0) : "–"}
+              </div>
+              <div style={{ ...score, width: "54px", color: scoreColor(r.netToPar) }}>{fmtToPar(r.netToPar)}</div>
+              <Moved d={moved[r.player.id]} count width="28px" />
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "3px 14px", margin: "4px 0 0 36px", fontSize: "13px", color: DIM, fontVariantNumeric: "tabular-nums" }}>
+              {r.byRound.map((x, k) => (
+                <span key={roundIds[k]} style={{ whiteSpace: "nowrap" }}>
+                  R{roundIds[k]}{" "}
+                  {x ? (
+                    <>
+                      {x.complete && <b style={{ color: MUTED, fontWeight: 600 }}>{x.net} </b>}
+                      <b style={{ color: scoreColor(x.netToPar), fontWeight: 600 }}>{fmtToPar(x.netToPar)}</b>
+                      {!x.complete && ` thru ${x.thru}`}
+                    </>
+                  ) : "–"}
+                </span>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** ▲ ▼ or a dash; nothing at all when there's no earlier place to compare. */
+function Moved({ d, count = false, width }) {
+  return (
+    <div style={{ width, textAlign: count ? "right" : "center", fontSize: "11px", fontWeight: 700, whiteSpace: "nowrap", color: d > 0 ? UNDER : d < 0 ? OVER : "#4a6b57" }}
+      aria-label={d == null ? undefined : d > 0 ? `Up ${d}` : d < 0 ? `Down ${-d}` : "No change"}>
+      {d == null ? "" : d > 0 ? `▲${count ? d : ""}` : d < 0 ? `▼${count ? -d : ""}` : "–"}
+    </div>
+  );
+}
+
+const Quiet = ({ children }) => <div style={{ padding: "26px 14px", textAlign: "center", fontSize: "14px", color: MUTED }}>{children}</div>;
 
 /** One recap chip: what it measures, who holds it, and the number. */
 function Chip({ k, v, s, hot }) {

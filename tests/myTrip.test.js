@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import {
   isoDay, isDay, addDays, daysUntil, shortDate, countdownText, startDate, roundDate, tripDates, datesText,
-  tripPhase, courseParts, myGroup, myRounds, myStanding, myMoney, previousRound, roundRecap, thePots,
+  tripPhase, courseParts, myGroup, myGroups, myRounds, myStanding, myMoney, previousRound, roundRecap, thePots,
   toParText, ordinal, moneyText, meKey, loadMe, saveMe, rememberScoringCard,
 } from "../src/lib/myTrip.js";
 import { buildWeekend } from "../scripts/create-pinehurst-2027.mjs";
@@ -175,6 +175,18 @@ describe("your rounds", () => {
     expect(r3.strokes).toBeNull();
   });
 
+  it("lists your groups for the weekend, you first, and what's to come", () => {
+    const g = myGroups(ev26, KARL);
+    expect(g.set.map((r) => r.roundId)).toEqual([1, 2, 3]);
+    expect(g.set[1]).toMatchObject({ day: "R2" });
+    expect(g.set[1].players.map((p) => p.name)).toEqual(["Karl", "Steve", "Jake", "Rob"]);
+    expect(g.toCome).toBe("");
+    expect(myGroups(pinehurst, KARL)).toEqual({ set: [], toCome: "Fri and Sat to come · Sun set by the standings" });
+    // One round has no standings to go by; four rounds read as a list.
+    expect(myGroups({ rounds: { 1: {} }, players: [] }, KARL).toCome).toBe("R1 to come");
+    expect(myGroups({ rounds: { 1: {}, 2: {}, 3: {}, 4: {} }, players: [] }, KARL).toCome).toBe("R1, R2 and R3 to come · R4 set by the standings");
+  });
+
   it("finds your group from the pairings", () => {
     const g = myGroup(ev26, 2, KARL);
     expect(g.index).toBe(0);
@@ -240,6 +252,17 @@ describe("who's holding the phone", () => {
     const s = store();
     s.setItem("pocono:meId", String(id("Steve")));
     expect(loadMe("w_new", ev26.players, s)).toBe(id("Steve"));
+    // Carried over, so a later change to the old key can't rename you here.
+    expect(s.m[meKey("w_new")]).toBe(String(id("Steve")));
+    s.setItem("pocono:meId", String(id("Jake")));
+    expect(loadMe("w_new", ev26.players, s)).toBe(id("Steve"));
+  });
+
+  it("forgets you everywhere when told to, and carries over nobody from another field", () => {
+    const s = store();
+    saveMe("w_new", KARL, s);
+    saveMe("w_new", null, s);
+    expect(loadMe("w_new", ev26.players, s)).toBeNull();
     s.setItem("pocono:meId", "999");
     expect(loadMe("w_new", ev26.players, s)).toBeNull();
   });

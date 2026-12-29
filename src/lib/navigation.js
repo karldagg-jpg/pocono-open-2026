@@ -12,11 +12,11 @@
 export const SECTIONS = [
   { id: "home",  label: "Home",  screens: ["home"] },
   { id: "score", label: "Score", screens: ["scoring"] },
-  { id: "board", label: "Board", screens: ["live", "leaderboard", "scatts"] },
+  { id: "board", label: "Board", screens: ["live", "scatts"] },
   // Settle up lives inside Winnings.
-  { id: "money", label: "Money", screens: ["winnings", "record"] },
+  { id: "money", label: "Money", screens: ["winnings"] },
   // More is a menu rather than a row of tabs: it collects everything else.
-  { id: "more",  label: "More",  screens: ["more", "thursday", "sixies", "casual", "replay", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"] },
+  { id: "more",  label: "More",  screens: ["more", "thursday", "sixies", "casual", "replay", "record", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"] },
 ];
 
 // Getting the weekend ready. These sit behind organizer sign-in (or the PIN)
@@ -26,14 +26,14 @@ export const ORGANIZER_SCREENS = ["setup", "courses", "games", "pairings", "trip
 // The More menu, in order. Organizer tools come last, in their own group.
 export const MORE_GROUPS = [
   { id: "games",     title: "Weekend games", screens: ["thursday", "sixies", "casual"] },
-  { id: "lookback",  title: "Look back",     screens: ["replay"] },
+  { id: "lookback",  title: "Look back",     screens: ["replay", "record"] },
   { id: "organizer", title: "Organizer",     screens: ORGANIZER_SCREENS },
 ];
 
 export const LABELS = {
   home: "Home", more: "More",
   scoring: "Scoring",
-  live: "Live", leaderboard: "Leaderboard", scatts: "Scats",
+  live: "Board", scatts: "Scats",
   winnings: "Winnings", record: "Record",
   thursday: "Thursday", sixies: "Sixies", casual: "Casual", replay: "Replay",
   setup: "Players", courses: "Courses", games: "Games", pairings: "Pairings",
@@ -46,8 +46,17 @@ export function visible(screen, { organizerTools = false } = {}) {
   return true;
 }
 
+// Screens that were folded into another. Their old names still open it.
+const MOVED = { leaderboard: "live" };
+
+/** The screen a name opens today: itself, or what replaced it. */
+export function currentScreen(screen) {
+  return MOVED[screen] || screen;
+}
+
 /** The section a screen belongs to. Unknown screens land on Home. */
-export function sectionOf(screen) {
+export function sectionOf(name) {
+  const screen = currentScreen(name);
   return (SECTIONS.find((s) => s.screens.includes(screen)) || SECTIONS[0]).id;
 }
 
@@ -83,8 +92,7 @@ export const UNLOCK_SCREEN = "setup";
 
 /**
  * Screens that fill the whole phone: no top bar, no bottom bar. Only Scoring
- * on course. The Live board keeps the bars now — it's the first tab of Board,
- * and full screen there'd hide the Leaderboard and Scats tabs.
+ * on course. The Board keeps the bars: full screen there'd hide the Scats tab.
  */
 export function isFullScreen(screen, { onCourse = false, newWeekendOpen = false } = {}) {
   return !newWeekendOpen && screen === "scoring" && !!onCourse;

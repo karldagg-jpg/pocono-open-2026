@@ -25,8 +25,8 @@ describe("sections", () => {
     expect(sectionOf("home")).toBe("home");
     expect(sectionOf("scoring")).toBe("score");
     for (const s of ["live", "leaderboard", "scatts"]) expect(sectionOf(s)).toBe("board");
-    for (const s of ["winnings", "record"]) expect(sectionOf(s)).toBe("money");
-    for (const s of ["more", "thursday", "sixies", "casual", "replay", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]) expect(sectionOf(s)).toBe("more");
+    expect(sectionOf("winnings")).toBe("money");
+    for (const s of ["more", "thursday", "sixies", "casual", "replay", "record", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]) expect(sectionOf(s)).toBe("more");
     expect(sectionOf("nonsense")).toBe("home");
   });
 
@@ -34,9 +34,10 @@ describe("sections", () => {
     expect(SECTIONS.map((s) => sectionHome(s.id))).toEqual(["home", "scoring", "live", "winnings", "more"]);
   });
 
-  it("puts Live · Leaderboard · Scats across the top of Board, and Winnings · Record in Money", () => {
-    expect(sectionTabs("board")).toEqual(["live", "leaderboard", "scatts"]);
-    expect(sectionTabs("money")).toEqual(["winnings", "record"]);
+  it("puts Board · Scats across the top of Board, and leaves Money on its own", () => {
+    expect(sectionTabs("board")).toEqual(["live", "scatts"]);
+    expect(sectionTabs("board").map((s) => LABELS[s])).toEqual(["Board", "Scats"]);
+    expect(sectionTabs("money")).toEqual(["winnings"]);
   });
 
   it("has no tab row in Home, Score or More", () => {
@@ -50,7 +51,7 @@ describe("the More menu", () => {
   it("groups the weekend games, the look back, then organizer tools", () => {
     expect(MORE_GROUPS.map((g) => g.title)).toEqual(["Weekend games", "Look back", "Organizer"]);
     const m = moreMenu({ organizerTools: true });
-    expect(m.map((g) => g.screens)).toEqual([["thursday", "sixies", "casual"], ["replay"], ["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]]);
+    expect(m.map((g) => g.screens)).toEqual([["thursday", "sixies", "casual"], ["replay", "record"], ["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]]);
     expect(m.every((g) => !g.locked)).toBe(true);
   });
 
@@ -60,7 +61,7 @@ describe("the More menu", () => {
     expect(org.screens).toEqual([]);
     expect(org.locked).toBe(true);
     for (const s of ORGANIZER_SCREENS) expect(visible(s)).toBe(false);
-    expect(m.flatMap((g) => g.screens)).toEqual(["thursday", "sixies", "casual", "replay"]);
+    expect(m.flatMap((g) => g.screens)).toEqual(["thursday", "sixies", "casual", "replay", "record"]);
   });
 
   it("unlocks through an organizer screen — the existing sign-in or PIN", () => {
@@ -68,7 +69,7 @@ describe("the More menu", () => {
   });
 
   it("never hides what players use", () => {
-    for (const s of ["home", "scoring", "live", "leaderboard", "scatts", "winnings", "record", "thursday", "sixies", "casual", "replay"]) {
+    for (const s of ["home", "scoring", "live", "scatts", "winnings", "record", "thursday", "sixies", "casual", "replay"]) {
       expect(visible(s, { organizerTools: false }), s).toBe(true);
     }
   });

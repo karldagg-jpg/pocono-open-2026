@@ -3,10 +3,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import fs from "fs";
 import path from "path";
-import HomeScreen from "../src/components/HomeScreen.jsx";
+import HomeScreen, { WhosComing } from "../src/components/HomeScreen.jsx";
 import { buildWeekend } from "../scripts/create-pinehurst-2027.mjs";
 import { ENTRIES } from "../scripts/add-pinehurst-courses.mjs";
 import { meKey } from "../src/lib/myTrip.js";
+import MyIndexCard from "../src/components/MyIndexCard.jsx";
+import WeatherCard from "../src/components/WeatherCard.jsx";
 
 const archive = JSON.parse(fs.readFileSync(path.join(process.cwd(), "archives/pocono-2026.json"), "utf8"));
 const ev26 = archive.event;
@@ -72,22 +74,48 @@ describe("Home before the trip (Pinehurst, today)", () => {
   it("counts down, with the dates and the field", () => {
     expect(t()).toMatch(/143 days to go/);
     expect(t()).toMatch(/May 21–23, 2027/);
-    expect(t()).toMatch(new RegExp(`${pinehurst.players.length} players · 3 rounds`));
+    expect(t()).toMatch(new RegExp(`${pinehurst.players.length} players · see who’s coming`));
+  });
+
+  it("lists who's coming with their indexes only once tapped", () => {
+    const field = (startOpen) => renderToStaticMarkup(<WhosComing players={pinehurst.players} startOpen={startOpen} />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(t()).not.toContain("Steve");
+    expect(field(false)).not.toContain("Steve");
+    for (const p of pinehurst.players) expect(field(true)).toContain(`${p.name} ${p.hcpIndex == null ? "—" : Number(p.hcpIndex).toFixed(1)}`);
+  });
+
+  it("shows your group for the rounds that are set, and one line for the rest", () => {
+    const g = [["Steve", "Karl", "Jake", "Rob"].map(id)];
+    const show = (pairings) => text({ event: { ...pinehurst, pairings }, library: phLib, weekendId: "ph", today: on("2026-12-29") });
+    expect(show({ 1: { 0: g[0] } })).toMatch(/Your group Fri Karl Steve Jake Rob Sat to come · Sun set by the standings/);
+    expect(show({ 1: { 0: g[0] }, 2: { 0: g[0] } })).toMatch(/Your groups Fri Karl Steve Jake Rob Sat Karl Steve Jake Rob Sun set by the standings/);
+    expect(show({})).toMatch(/Your group Fri and Sat to come · Sun set by the standings/);
+    expect(show({ 1: { 0: [id("Steve")] } })).toMatch(/Fri You’re not in a group yet/);
+  });
+
+  it("keeps the index form behind one line under your strokes", () => {
+    const props = { event: pinehurst, library: phLib, weekendId: "ph", today: on("2026-12-29"), myIndex: (me) => <MyIndexCard event={pinehurst} playerId={me.id} saveEvent={() => {}} /> };
+    expect(text(props)).toMatch(/Your strokes .* Your index: \d+\.\d · Update/);
+    expect(html(props)).not.toMatch(/<input/);
+  });
+
+  it("has no weather card at all until a forecast can exist", () => {
+    const at = (day) => text({ event: pinehurst, library: phLib, weekendId: "ph", today: on(day), weather: <WeatherCard event={pinehurst} library={phLib} today={day} /> });
+    expect(at("2026-12-29")).not.toMatch(/Forecast|Weather/);
+    expect(at("2027-05-05")).not.toMatch(/Forecast|Weather/);
+    expect(at("2027-05-06")).toMatch(/Forecast/);
   });
 
   it("gives Karl his strokes on each course", () => {
     const s = t();
     expect(s).toMatch(/Your strokes/);
-    expect(s).toMatch(/Fri R1 Southern Pines Golf Club White tees you get 10/);
-    expect(s).toMatch(/Sat R2 Mid Pines Inn &amp; Golf Club Regular tees you get 10/);
-    expect(s).toMatch(/Sun R3 Tobacco Road Golf Club Disc\/Plow tees you get 10/);
+    expect(s).toMatch(/Southern Pines Golf Club Fri · White tees 10/);
+    expect(s).toMatch(/Mid Pines Inn &amp; Golf Club Sat · Regular tees 10/);
+    expect(s).toMatch(/Tobacco Road Golf Club Sun · Disc\/Plow tees 10/);
   });
 
-  it("shows the pots", () => {
-    const s = t();
-    expect(s).toMatch(/The pots Buy-in \$100/);
-    expect(s).toMatch(/Scats · Round 1 \$100/);
-    expect(s).toMatch(/Low net \$500/);
+  it("leaves the pots and the buy-in to Money", () => {
+    expect(t()).not.toMatch(/The pots|Buy-in|\$/);
   });
 
   it("has no golf-day card or Score button yet", () => {
@@ -103,7 +131,7 @@ describe("Home before the trip (Pinehurst, today)", () => {
     const s = text({ event: ev, library: phLib, weekendId: "ph", today: on("2026-12-29") });
     expect(s).not.toMatch(/days to go/);
     expect(s).toMatch(/Getting ready/);
-    expect(s).toMatch(/R1 Southern Pines/);
+    expect(s).toMatch(/Southern Pines Golf Club Round 1 · White tees/);
   });
 });
 
@@ -125,7 +153,7 @@ describe("Home on a golf day (2026 as if dated, Saturday)", () => {
     const s = t();
     expect(s).toMatch(/Where you stand (T)?\d+(st|nd|rd|th) of 11/);
     expect(s).toMatch(/Won so far \$\d+/);
-    expect(s).toMatch(/on the buy-in/);
+    expect(s).not.toMatch(/buy-in|down \$/);
   });
 
   it("recaps round 1", () => {
@@ -151,7 +179,7 @@ describe("Home after the weekend (the 2026 archive)", () => {
     const s = t();
     expect(s).toMatch(/How you finished 3rd of 11/);
     expect(s).toMatch(/\+4 net for the weekend/);
-    expect(s).toMatch(/Won \$274 Up \$174/);
+    expect(s).toMatch(/You won \$274 Scats \$118 · Low net \$100 · Birdie pool \$56/);
     expect(s).toMatch(/Settle up/);
     expect(s).not.toMatch(/Score my round/);
   });
@@ -184,6 +212,16 @@ describe("Home's slots for cards built elsewhere", () => {
     const h = html({ event: pinehurst, library: phLib, weekendId: "ph", today: on("2026-12-29"), tripInfo: <Trip />, weather: <Weather /> });
     expect(h).toMatch(/TRIP INFO CARD/);
     expect(h).toMatch(/WEATHER CARD/);
+  });
+
+  it("puts the buy-in card after the forecast, given as a card or as a function of you", () => {
+    const base = { event: pinehurst, library: phLib, weekendId: "ph", today: on("2027-05-11"), weather: <Weather /> };
+    for (const buyIn of [<p>BUY-IN Karl</p>, (me) => <p>BUY-IN {me.name}</p>]) {
+      const s = text({ ...base, buyIn });
+      expect(s).toMatch(/WEATHER CARD BUY-IN Karl Your group/);
+      expect(text({ event: golfDay, library: lib26, weekendId: "g", today: on("2026-05-16"), weather: <Weather />, buyIn })).toMatch(/WEATHER CARD BUY-IN Karl/);
+    }
+    expect(text(base)).not.toMatch(/BUY-IN/);
   });
 
   it("shows weather under today's round on a golf day", () => {

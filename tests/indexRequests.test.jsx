@@ -174,18 +174,24 @@ describe("IndexRequestsScreen", () => {
 });
 
 describe("MyIndexCard", () => {
+  it("is one line until it's tapped", () => {
+    const h = renderToStaticMarkup(<MyIndexCard event={fresh()} playerId={KARL.id} saveEvent={noop} />);
+    expect(h).toContain('aria-expanded="false"');
+    expect(h).not.toContain("<input");
+  });
   it("shows the player's index and a box to send a new one", () => {
     const t = text(<MyIndexCard event={fresh()} playerId={KARL.id} saveEvent={noop} />);
-    expect(t).toContain(`${KARL.name}, the weekend has you at ${KARL.hcpIndex.toFixed(1)}`);
-    expect(renderToStaticMarkup(<MyIndexCard event={fresh()} playerId={KARL.id} saveEvent={noop} />)).toContain('aria-label="Your new index"');
+    expect(t).toContain(`Your index: ${KARL.hcpIndex.toFixed(1)} · Update`);
+    expect(renderToStaticMarkup(<MyIndexCard event={fresh()} playerId={KARL.id} saveEvent={noop} startOpen />)).toContain('aria-label="Your new index"');
   });
   it("shows a waiting request instead of the box", () => {
     const ev = applyFields(fresh(), submitRequest(fresh(), KARL.id, "9.8").fields);
-    const t = text(<MyIndexCard event={ev} playerId={KARL.id} saveEvent={noop} />);
+    const t = text(<MyIndexCard event={ev} playerId={KARL.id} saveEvent={noop} startOpen />);
     expect(t).toContain("Waiting for an organizer to approve 9.8");
+    expect(text(<MyIndexCard event={ev} playerId={KARL.id} saveEvent={noop} />)).toContain("9.8 waiting for approval");
   });
-  it("asks who you are without a player", () => {
-    expect(text(<MyIndexCard event={fresh()} saveEvent={noop} />)).toContain("Who are you?");
+  it("never asks who you are: Home already knows", () => {
+    expect(renderToStaticMarkup(<MyIndexCard event={fresh()} saveEvent={noop} />)).toBe("");
   });
   it("renders nothing once indexes are locked, when archived, or for an unknown player", () => {
     expect(renderToStaticMarkup(<MyIndexCard event={archive.event} playerId={KARL.id} saveEvent={noop} />)).toBe("");

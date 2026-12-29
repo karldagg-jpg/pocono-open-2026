@@ -1,29 +1,28 @@
 import { useState } from "react";
-import { CREAM, G, M, R, FB } from "../constants/theme";
+import { G, M, R, FB } from "../constants/theme";
 import { submitRequest, withdrawFields, requestFor, indexWindow, showIndex } from "../lib/indexRequests";
 import { applyFields } from "../lib/fieldPatch";
-import { Card } from "./organizerUi";
+import { OpenLine } from "./homeUi";
 import { button, input } from "./organizerStyles";
 
-// A player sends in their new index; an organizer approves it. Shown on Home
-// before the trip. Renders nothing once rounds have locked their indexes, on
-// an archived weekend, or when there's nobody to pick.
-export default function MyIndexCard({ event, playerId = null, saveEvent, archived = false }) {
-  const [picked, setPicked] = useState(playerId == null ? "" : String(playerId));
+// A player sends in their new index; an organizer approves it. One line at the
+// foot of "Your strokes" on Home, before the trip: tap it and the form opens
+// underneath. Home already knows who's holding the phone, so it never asks.
+// Renders nothing once rounds have locked their indexes, on an archived
+// weekend, or for someone who isn't in the field.
+export default function MyIndexCard({ event, playerId = null, saveEvent, archived = false, startOpen = false }) {
+  const [open, setOpen] = useState(startOpen);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
-  const players = event?.players || [];
-  const who = playerId != null ? String(playerId) : picked;
-  const player = players.find((p) => String(p.id) === who) || null;
+  const player = (event?.players || []).find((p) => playerId != null && String(p.id) === String(playerId)) || null;
 
-  if (archived || !players.length || !indexWindow(event).playersCanAsk) return null;
-  if (playerId != null && !player) return null;
-  const waiting = player ? requestFor(event, player.id) : null;
+  if (archived || !player || !indexWindow(event).playersCanAsk) return null;
+  const waiting = requestFor(event, player.id);
 
   async function send() {
     setError("");
-    const r = submitRequest(event, who, value);
+    const r = submitRequest(event, String(player.id), value);
     if (r.error) { setError(r.error); return; }
     try {
       await saveEvent(applyFields(event, r.fields), r.fields);
@@ -40,38 +39,30 @@ export default function MyIndexCard({ event, playerId = null, saveEvent, archive
   }
 
   return (
-    <Card title="Your handicap index">
-      {playerId == null && (
-        <select aria-label="Who are you?" value={picked} onChange={(e) => { setPicked(e.target.value); setError(""); setSent(false); }}
-          style={{ ...input, marginBottom: "10px" }}>
-          <option value="">Who are you?</option>
-          {players.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
-        </select>
-      )}
-
-      {player && (
-        <>
-          <div style={{ fontSize: "14px", color: CREAM, marginBottom: "10px", fontFamily: FB }}>
-            {player.name}, the weekend has you at <strong>{showIndex(player.hcpIndex)}</strong>.
-          </div>
+    <div style={{ borderTop: "1px solid #e8ece6", fontFamily: FB }}>
+      <OpenLine open={open} onClick={() => setOpen((o) => !o)}>
+        Your index: {showIndex(player.hcpIndex)} · {waiting ? `${showIndex(waiting.value)} waiting for approval` : "Update"}
+      </OpenLine>
+      {open && (
+        <div style={{ padding: "2px 0 6px" }}>
           {waiting ? (
-            <div role="status" style={{ fontSize: "13.5px", color: M, lineHeight: 1.5 }}>
+            <div role="status" style={{ fontSize: "14px", color: M, lineHeight: 1.5 }}>
               {sent ? "Sent. " : ""}Waiting for an organizer to approve <strong style={{ color: G }}>{showIndex(waiting.value)}</strong>.{" "}
-              <button onClick={withdraw} style={{ border: "none", background: "none", color: M, textDecoration: "underline", padding: 0, fontFamily: FB, fontSize: "13px", cursor: "pointer" }}>Take it back</button>
+              <button onClick={withdraw} style={{ border: "none", background: "none", color: M, textDecoration: "underline", padding: "6px 0", fontFamily: FB, fontSize: "14px", cursor: "pointer" }}>Take it back</button>
             </div>
           ) : (
             <div style={{ display: "flex", gap: "8px" }}>
               <input aria-label="Your new index" inputMode="decimal" placeholder="New index, e.g. 9.8" value={value}
                 onChange={(e) => { setValue(e.target.value); setError(""); }}
                 onKeyDown={(e) => e.key === "Enter" && send()}
-                style={{ ...input, flex: 1 }} />
+                style={{ ...input, flex: 1, minWidth: 0 }} />
               <button onClick={send} disabled={!value.trim()} style={button("primary", !value.trim())}>Send</button>
             </div>
           )}
           {error && <div role="alert" style={{ color: R, fontSize: "13px", marginTop: "8px" }}>{error}</div>}
-          <div style={{ fontSize: "11.5px", color: M, marginTop: "8px" }}>Changed since you signed up? Send it in before the first round — indexes lock when a round starts.</div>
-        </>
+          <div style={{ fontSize: "13px", color: M, marginTop: "8px", lineHeight: 1.45 }}>Send it in before the first round. Indexes lock when a round starts.</div>
+        </div>
       )}
-    </Card>
+    </div>
   );
 }

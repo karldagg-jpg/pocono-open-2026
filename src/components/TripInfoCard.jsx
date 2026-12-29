@@ -1,6 +1,6 @@
 import { CREAM, G, M, FB } from "../constants/theme";
 import { tripInfoLines, mapsUrl } from "../lib/tripInfo";
-import { Card } from "./organizerUi";
+import { HomeCard } from "./homeUi";
 
 // The organizer's trip notes, for everyone, on Home. Plain text only: React
 // escapes every piece, links are http(s) only, and nothing is ever set as HTML.
@@ -10,7 +10,7 @@ export default function TripInfoCard({ event, title = "Trip info" }) {
   const link = { color: G, fontWeight: 600, wordBreak: "break-all" };
 
   return (
-    <Card title={title}>
+    <HomeCard title={title}>
       <div style={{ fontFamily: FB, fontSize: "14.5px", color: CREAM, lineHeight: 1.5 }}>
         {lines.map((l, i) => l.blank ? (
           <div key={i} style={{ height: "0.7em" }} />
@@ -35,6 +35,6 @@ export default function TripInfoCard({ event, title = "Trip info" }) {
         ))}
       </div>
       <div style={{ fontSize: "11px", color: M, marginTop: "8px" }}>From the organizer</div>
-    </Card>
+    </HomeCard>
   );
 }

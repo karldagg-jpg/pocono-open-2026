@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { CREAM, M, FB } from "../constants/theme";
 import { roundDays, weatherRows, placesToFetch, fetchForecast, todayIso } from "../lib/weather";
-import { Card } from "./organizerUi";
+import { HomeCard } from "./homeUi";
 
 // The forecast for each round, at that round's course. Quiet when there's
-// nothing to say: no start date, or the trip is over, and it renders nothing;
-// too far out, or no signal, and it says so in one line. It never throws.
+// nothing to say: no start date, every round more than 16 days away, no course
+// it can look up, or the trip is over, and it renders nothing. No signal, and
+// it says so in one line. It never throws.
 export default function WeatherCard({ event, library = {}, fetchImpl, today: todayProp }) {
   const today = todayProp || todayIso();
   const days = useMemo(() => roundDays(event, library), [event, library]);
@@ -32,21 +33,19 @@ export default function WeatherCard({ event, library = {}, fetchImpl, today: tod
 /** The card itself, from rows already worked out — what the tests render. */
 export function WeatherView({ rows }) {
   const shown = (rows || []).filter((r) => r.kind !== "past");
-  if (!shown.length) return null;
-  const allSoon = shown.every((r) => r.kind === "soon");
+  // Only once some round can actually have a forecast.
+  if (!shown.some((r) => ["ready", "loading", "failed"].includes(r.kind))) return null;
   const allFailed = shown.every((r) => r.kind === "failed");
 
   return (
-    <Card title="Weather">
-      {allSoon ? (
-        <Quiet>Forecast from {shown[0].fromLabel}.</Quiet>
-      ) : allFailed ? (
+    <HomeCard title="Forecast">
+      {allFailed ? (
         <Quiet>Forecast unavailable right now.</Quiet>
       ) : (
         <div style={{ display: "grid", gap: "10px" }}>
           {shown.map((r) => (
             <div key={r.roundId} style={{ display: "flex", gap: "12px", alignItems: "baseline", fontFamily: FB }}>
-              <div style={{ width: "92px", flexShrink: 0 }}>
+              <div style={{ width: "80px", flexShrink: 0 }}>
                 <div style={{ fontSize: "13.5px", fontWeight: 700, color: CREAM }}>{r.day}</div>
                 <div style={{ fontSize: "11.5px", color: M }}>Round {r.roundId}</div>
               </div>
@@ -58,7 +57,7 @@ export function WeatherView({ rows }) {
           ))}
         </div>
       )}
-    </Card>
+    </HomeCard>
   );
 }
 
@@ -66,9 +65,8 @@ function RowBody({ r }) {
   switch (r.kind) {
     case "ready":
       return (
-        <div style={{ fontSize: "14px", color: CREAM }}>
-          {r.forecast.summary && <strong>{r.forecast.summary}</strong>}
-          {r.forecast.summary && r.line ? " · " : ""}
+        <div style={{ fontSize: "13.5px", color: CREAM }}>
+          {r.forecast.summary && <strong style={{ display: "block" }}>{r.forecast.summary}</strong>}
           <span style={{ fontVariantNumeric: "tabular-nums" }}>{r.line}</span>
         </div>
       );

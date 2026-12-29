@@ -35,7 +35,6 @@ const WEEKENDS = {
 
 const SCREENS = {
   LiveScreen: (event) => ({ event, library: LIB, weekendLabel: "Test" }),
-  LeaderboardScreen: (event) => ({ event, library: LIB }),
   ScoringScreen: (event) => ({ event, library: LIB, saveEvent: noop }),
   ScattsScreen: (event) => ({ event, library: LIB }),
   WinningsScreen: (event) => ({ event, library: LIB }),
@@ -71,7 +70,7 @@ describe("a four-round weekend shows its fourth round", () => {
       expect(await text(screen)).toMatch(/Round 4/);
     });
   }
-  it("on the Leaderboard as an R4 column", async () => {
-    expect(await text("LeaderboardScreen")).toMatch(/R4/);
+  it("on the board", async () => {
+    expect(await text("LiveScreen")).toMatch(/R4/);
   });
 });

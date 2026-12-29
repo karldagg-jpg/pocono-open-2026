@@ -4,7 +4,6 @@ import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN
 import { BG, CREAM, GOLD, M, R, FB, FD } from "./constants/theme";
 import ScoringScreen from "./components/ScoringScreen";
 import ScattsScreen from "./components/ScattsScreen";
-import LeaderboardScreen from "./components/LeaderboardScreen";
 import WinningsScreen from "./components/WinningsScreen";
 import ThursdayScreen from "./components/ThursdayScreen";
 import LiveScreen from "./components/LiveScreen";
@@ -27,7 +26,7 @@ import BuyInScreen from "./components/BuyInScreen";
 import IndexRequestsScreen from "./components/IndexRequestsScreen";
 import { loadMe } from "./lib/myTrip";
 import { BottomNav, SectionTabs, SaveStatus, MoreMenu, BackToMore } from "./components/AppNav";
-import { ORGANIZER_SCREENS, UNLOCK_SCREEN, sectionOf, isFullScreen } from "./lib/navigation";
+import { ORGANIZER_SCREENS, UNLOCK_SCREEN, sectionOf, isFullScreen, currentScreen } from "./lib/navigation";
 
 // Screens nobody opens on the course load the first time they're opened,
 // which keeps the app itself small for the first tee.
@@ -47,7 +46,7 @@ const NewWeekendScreen = lazyScreen(() => import("./components/NewWeekendScreen"
 // tests/nav.test.js checks every screen here can be reached from it.
 const SCREENS = [
   "home", "more",
-  "live", "leaderboard", "scoring", "scatts", "winnings", "replay",
+  "live", "scoring", "scatts", "winnings", "replay",
   "games", "pairings", "courses", "setup",
   "thursday", "sixies", "casual", "record",
   "tripinfo", "buyins", "indexreq",
@@ -66,11 +65,12 @@ const DEFAULT_EVENT = {
 };
 
 // Admin PIN — stored in Firestore as event.adminPin
-// Read-only screens (leaderboard, scatts, winnings) don't require PIN
-const READ_ONLY_SCREENS = ["home", "more", "live", "leaderboard", "scatts", "winnings", "casual", "record"];
+// Read-only screens (board, scatts, winnings) don't require PIN
+const READ_ONLY_SCREENS = ["home", "more", "live", "scatts", "winnings", "casual", "record"];
 
 export default function App() {
   const [screen, setScreenState] = useState("home");
+  const [boardView, setBoardView] = useState("today");
   // On course, Scoring takes the whole screen — no header, no tabs — the way
   // PVGC's play mode does. Remembered per phone.
   const [onCourse, setOnCourseState] = useState(() => {
@@ -244,7 +244,10 @@ export default function App() {
 
   function go(next) {
     setNewWeekendOpen(false);
-    setScreenState(SCREENS.includes(next) ? next : "home");
+    const to = currentScreen(next);
+    setScreenState(SCREENS.includes(to) ? to : "home");
+    // The old Leaderboard is the board's Weekend view.
+    setBoardView(next === "leaderboard" ? "weekend" : "today");
     try { window.scrollTo(0, 0); } catch { /* ignore */ }
   }
 
@@ -359,8 +362,7 @@ export default function App() {
           {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={!gated || organizer} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
             meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
-          {screen === "live"        && <LiveScreen        event={event} library={library} weekendLabel={weekendLabel} />}
-          {screen === "leaderboard" && <LeaderboardScreen event={event} library={library} />}
+          {screen === "live"        && <LiveScreen        event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} startView={boardView} />}
           {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)} />}
           {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} />}
           {screen === "replay"      && <ReplayScreen      event={event} library={library} />}

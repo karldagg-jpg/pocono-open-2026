@@ -19,7 +19,8 @@ describe("bottom bar", () => {
 
   it("marks the section you're in", () => {
     expect(h("leaderboard")).toMatch(/aria-current="page"[^>]*>.*?Board<\/button>/);
-    expect(h("record")).toMatch(/aria-current="page"[^>]*>.*?Money<\/button>/);
+    expect(h("winnings")).toMatch(/aria-current="page"[^>]*>.*?Money<\/button>/);
+    expect(h("record")).toMatch(/aria-current="page"[^>]*>.*?More<\/button>/);
     expect(h("pairings")).toMatch(/aria-current="page"[^>]*>.*?More<\/button>/);
     expect(h("home").match(/aria-current/g)).toHaveLength(1);
   });
@@ -43,18 +44,14 @@ describe("bottom bar", () => {
 });
 
 describe("section tabs", () => {
-  it("shows Live · Leaderboard · Scats in Board", () => {
+  it("shows Board · Scats in Board", () => {
     const s = renderToStaticMarkup(<SectionTabs screen="scatts" onGo={noop} />);
-    expect(text(<SectionTabs screen="scatts" onGo={noop} />)).toBe("Live Leaderboard Scats");
+    expect(text(<SectionTabs screen="scatts" onGo={noop} />)).toBe("Board Scats");
     expect(s).toMatch(/aria-selected="true"[^>]*>Scats</);
   });
 
-  it("shows Winnings · Record in Money", () => {
-    expect(text(<SectionTabs screen="winnings" onGo={noop} />)).toBe("Winnings Record");
-  });
-
   it("shows nothing where there's one screen, or in More", () => {
-    for (const s of ["home", "scoring", "more", "thursday", "setup"]) {
+    for (const s of ["home", "scoring", "winnings", "more", "thursday", "setup"]) {
       expect(renderToStaticMarkup(<SectionTabs screen={s} onGo={noop} />), s).toBe("");
     }
   });
@@ -64,7 +61,7 @@ describe("More menu", () => {
   it("for a player: the games and the look back, and a way to unlock", () => {
     const t = text(<MoreMenu onGo={noop} organizerTools={false} onUnlock={noop} />);
     expect(t).toMatch(/Weekend games Thursday › Sixies › Casual ›/);
-    expect(t).toMatch(/Look back Replay ›/);
+    expect(t).toMatch(/Look back Replay › Record ›/);
     expect(t).toMatch(/Organizer Unlock organizer tools/);
     // The unlock row's own description names them; nothing else may.
     const rest = t.replace("Players, courses, games, pairings", "");
