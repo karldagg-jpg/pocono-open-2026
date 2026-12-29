@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { liveRound, liveWeekend, positionDelta } from "../lib/liveBoard";
 import { boardRecap, tickerMoments } from "../lib/boardRecap";
 import { totalPar } from "../lib/golfLogic";
+import MomentsTicker from "./MomentsTicker";
 import { coursesFor } from "../lib/courses";
 
 // Broadcast-style board. Deliberately dark and self-contained rather than using
@@ -144,19 +145,12 @@ export default function LiveScreen({ event, library, meId: meIdProp, weekendLabe
 
       {/* ── Moments ──
           The order is on the table below. This is what people are talking
-          about. It scrolls only when there's something to scroll. */}
-      {ticker.length > 0 && (
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "8px 14px", background: "rgba(31,122,72,.14)", borderBottom: `1px solid ${LINE}`, overflow: "hidden" }}>
-          <span style={{ fontSize: "10px", fontWeight: 800, letterSpacing: ".1em", color: UNDER, flexShrink: 0 }}>MOMENTS</span>
-          <div style={{ display: "flex", gap: "18px", overflowX: "auto", scrollbarWidth: "none", fontSize: "13px", whiteSpace: "nowrap" }}>
-            {ticker.map((m, i) => (
-              <span key={i} style={{ color: m.kind === "birdie" ? MUTED : m.kind === "eagle" ? UNDER : GOLDL, fontWeight: m.kind === "birdie" ? 500 : 700 }}>
-                {m.kind === "hio" ? "🎯 " : m.kind === "eagle" ? "🦅 " : ""}{m.text}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+          about. It glides on its own, like the PVGC board; hold to pause. */}
+      <MomentsTicker moments={ticker} labelColor={UNDER}
+        background="rgba(31,122,72,.14)" border={`1px solid ${LINE}`}
+        colorFor={(m) => (m.kind === "birdie" ? MUTED : m.kind === "eagle" ? UNDER : GOLDL)}
+        weightFor={(m) => (m.kind === "birdie" ? 500 : 700)}
+        prefix={(m) => (m.kind === "hio" ? "🎯 " : m.kind === "eagle" ? "🦅 " : "")} />
 
       {/* ── The recap chips ──
           Each is dropped rather than dashed when the round can't answer it. */}
