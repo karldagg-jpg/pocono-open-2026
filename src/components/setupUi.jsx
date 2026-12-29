@@ -1,5 +1,6 @@
 // Shared pieces for the Setup screens: one page shell, one card, one row, and
 // fields that save when you've finished with them.
+import { useEffect, useRef } from "react";
 import { CARD, CREAM, G, GOLD, M, R, FB, FD } from "../constants/theme";
 import { useDraft } from "../lib/useDraft";
 import { input as field } from "./organizerStyles";
@@ -64,8 +65,11 @@ export function Row({ label, sub, right, action, onClick, first = false, tone = 
 
 /** A section folded shut until it's wanted. */
 export function Fold({ title, sub, open = false, children }) {
+  // Opened from a link straight to this section: bring it into view.
+  const ref = useRef(null);
+  useEffect(() => { if (open) ref.current?.scrollIntoView?.({ block: "center" }); }, [open]);
   return (
-    <details open={open} style={{ background: CARD, border: "1px solid #dfe5dd", borderRadius: "14px", marginTop: "12px", overflow: "hidden" }}>
+    <details ref={ref} open={open} style={{ background: CARD, border: "1px solid #dfe5dd", borderRadius: "14px", marginTop: "12px", overflow: "hidden" }}>
       <summary style={{ padding: "13px 14px", cursor: "pointer", minHeight: "22px" }}>
         <span style={{ fontSize: "16px", fontWeight: 600, color: CREAM }}>{title}</span>
         {sub && <span style={{ fontSize: "13px", color: M }}> · {sub}</span>}

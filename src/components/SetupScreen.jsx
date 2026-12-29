@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CREAM, G, M, R } from "../constants/theme";
 import { useSaver } from "../lib/useSaver";
 import { useDraft } from "../lib/useDraft";
-import { parseIndex, showIndex, lockNote } from "../lib/indexRequests";
+import { parseIndex, showIndex, lockNote, pendingRequests } from "../lib/indexRequests";
 import { parseName, editPlayerFields, addPlayerFields, removePlayerFields, whatGoes } from "../lib/roster";
 import { SetupPage, SetupCard, Locked, Row, SaveField, FieldError } from "./setupUi";
 import { button, input as field } from "./organizerStyles";
@@ -12,7 +12,8 @@ const parseBlankable = (s) => (String(s).trim() ? parseIndex(s) : { ok: true, va
 const typedIndex = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? "" : showIndex(v));
 
 // Who's playing. Tap a name and change it where it is.
-export default function SetupScreen({ event, saveEvent, archived = false }) {
+export default function SetupScreen({ event, saveEvent, onGo = null, archived = false }) {
+  const waiting = pendingRequests(event).length;
   const saver = useSaver(event, saveEvent, { locked: archived });
   const players = [...(event.players || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const target = Number(event.expectedPlayers) || 0;
@@ -22,6 +23,11 @@ export default function SetupScreen({ event, saveEvent, archived = false }) {
   return (
     <SetupPage title="Players" saver={saver}
       sub={`${players.length}${players.length < target ? ` of ${target}` : ""} in${players.length ? " · tap a name to change it" : ""}`}>
+      {onGo && (
+        <SetupCard style={{ paddingTop: "3px", paddingBottom: "3px" }}>
+          <Row first label="Index updates" sub={waiting ? `${waiting} waiting for you` : "None waiting"} right="›" onClick={() => onGo("indexreq")} />
+        </SetupCard>
+      )}
       <Locked off={archived}>
         {players.length > 0 && (
           <SetupCard style={{ paddingTop: "3px", paddingBottom: "3px" }}>

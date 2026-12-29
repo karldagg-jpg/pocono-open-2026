@@ -16,7 +16,7 @@ import { button, input as field } from "./organizerStyles";
 
 // The weekend's money: what comes in, where it goes, and how the games are
 // played. Every change saves as it's made.
-export default function GamesScreen({ event, saveEvent, library, onGo = null, archived = false }) {
+export default function GamesScreen({ event, saveEvent, library, onGo = null, archived = false, open = null }) {
   const saver = useSaver(event, saveEvent, { locked: archived });
   const { save } = saver;
   const players = event.players || [];
@@ -35,7 +35,7 @@ export default function GamesScreen({ event, saveEvent, library, onGo = null, ar
   const holesOn = ids.reduce((t, r) => t + (event.games?.ctp?.holes?.[r] || []).length, 0);
 
   return (
-    <SetupPage title="Money" sub={`${plan.players} player${plan.players === 1 ? "" : "s"} at ${dollars(plan.buyIn)}`} saver={saver}>
+    <SetupPage title="Pots and buy-in" sub={`${plan.players} player${plan.players === 1 ? "" : "s"} at ${dollars(plan.buyIn)}`} saver={saver}>
       <section style={{ background: "#17512f", color: "#fff", borderRadius: "14px", padding: "13px 16px", marginTop: "12px" }}>
         <div style={{ fontFamily: FD, fontSize: "42px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "lining-nums tabular-nums" }}>{dollars(plan.collected)}</div>
         <div style={{ fontSize: "15px", color: "#d5e5da" }}>{gapText(plan)}</div>
@@ -106,7 +106,7 @@ export default function GamesScreen({ event, saveEvent, library, onGo = null, ar
       </SetupCard>
 
       <Locked off={archived}>
-        <Fold title="Handicaps" sub={METHODS.find((m) => m.id === methodOf(event.games?.useIndexHcp))?.label}>
+        <Fold title="Handicaps" open={open === "handicaps"} sub={METHODS.find((m) => m.id === methodOf(event.games?.useIndexHcp))?.label}>
           <HcpMethodPicker method={methodOf(event.games?.useIndexHcp)} players={players}
             onChange={(m) => save({ "games.useIndexHcp": m !== "course" }, `Playing off ${m === "course" ? "course handicap" : "handicap index"}`)}
             rounds={ids.map((r) => ({ id: r, course: courses[event.rounds?.[r]?.courseId] || null }))} />

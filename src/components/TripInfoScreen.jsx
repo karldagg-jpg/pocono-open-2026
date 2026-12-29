@@ -1,12 +1,11 @@
 import { M } from "../constants/theme";
 import { tripInfoFields, startDateFields, cleanTripInfo, TRIP_INFO_MAX } from "../lib/tripInfo";
 import { roundDate, formatDay } from "../lib/weather";
-import { pendingRequests } from "../lib/indexRequests";
 import { useSaver } from "../lib/useSaver";
 import { useDraft } from "../lib/useDraft";
 import TripInfoCard from "./TripInfoCard";
 import { Screen, Card, Note } from "./organizerUi";
-import { SaveField, SetupCard, Row, UndoBar } from "./setupUi";
+import { SaveField, UndoBar } from "./setupUi";
 import { readOnlyReason, input } from "./organizerStyles";
 
 const PLACEHOLDER = `Lodging: Pine Needles Lodge, 1005 Midland Rd, Southern Pines, NC 28387
@@ -19,7 +18,7 @@ Sun: Tobacco Road, first tee 10:00
 Dinner Saturday 7pm — https://example.com/menu`;
 
 // The organizer types the trip notes once; everyone sees them on Home.
-export default function TripInfoScreen({ event, saveEvent, canManage = false, archived = false, onGo = null }) {
+export default function TripInfoScreen({ event, saveEvent, canManage = false, archived = false }) {
   const saved = typeof event?.tripInfo === "string" ? event.tripInfo : "";
   const locked = readOnlyReason({ canManage, archived });
   const saver = useSaver(event, saveEvent, { locked: !!locked });
@@ -27,7 +26,6 @@ export default function TripInfoScreen({ event, saveEvent, canManage = false, ar
     value: saved, parse: (t) => ({ ok: true, value: cleanTripInfo(t) }),
     onSave: (t) => saver.save(tripInfoFields(t), "Trip info saved. Everyone sees it on Home"),
   });
-  const waiting = pendingRequests(event).length;
   const date = event?.startDate || "";
   const rounds = Object.keys(event?.rounds || {}).sort((a, b) => Number(a) - Number(b));
 
@@ -61,12 +59,6 @@ export default function TripInfoScreen({ event, saveEvent, canManage = false, ar
           </div>
         )}
       </Card>
-
-      {onGo && (
-        <SetupCard style={{ margin: "0 0 14px", padding: "3px 16px" }}>
-          <Row first label="Index updates" sub={waiting ? `${waiting} waiting for you` : "None waiting"} right="›" onClick={() => onGo("indexreq")} />
-        </SetupCard>
-      )}
 
       {cleanTripInfo(notes.shown) && (
         <>

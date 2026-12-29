@@ -34,7 +34,7 @@ export default function ScattsScreen({ event, library, today = new Date() }) {
         Scats
       </div>
       <div style={{ color: M, fontSize: "14px", marginBottom: "18px" }}>
-        Win a hole outright. Gross birdie or better beats net. Ties win nothing.
+        Best score wins the hole. A real birdie or better beats any net birdie. If the best is tied, nobody wins it, even if someone else had a net birdie.
       </div>
 
       {/* Round tabs */}

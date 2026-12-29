@@ -40,7 +40,7 @@ export const LABELS = {
   live: "Board", scatts: "Scats",
   winnings: "Money", record: "Record",
   thursday: "Thursday", sixies: "Sixies", casual: "Casual", replay: "Replay",
-  organize: "Setup", setup: "Players", courses: "Courses", games: "Money", pairings: "Groups",
+  organize: "Setup", setup: "Players", courses: "Courses", games: "Pots and buy-in", pairings: "Groups",
   tripinfo: "Trip info", buyins: "Buy-ins", indexreq: "Index updates", advanced: "Advanced",
 };
 

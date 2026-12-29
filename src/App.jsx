@@ -76,6 +76,7 @@ export default function App() {
   const [screen, setScreenState] = useState("home");
   const [boardView, setBoardView] = useState("today");
   const [setupRound, setSetupRound] = useState(null);   // the day a Setup screen was opened for
+  const [setupOpen, setSetupOpen] = useState(null);     // the section of it to show open
   // On course, Scoring takes the whole screen — no header, no tabs — the way
   // PVGC's play mode does. Remembered per phone.
   const [onCourse, setOnCourseState] = useState(() => {
@@ -252,9 +253,10 @@ export default function App() {
   // it has loaded, since before that every weekend looks empty.
   const setupDot = loaded && isSetupPhase && organizerTools;
 
-  function go(next, { round = null } = {}) {
+  function go(next, { round = null, open = null } = {}) {
     setNewWeekendOpen(false);
     setSetupRound(round);
+    setSetupOpen(open);
     const to = currentScreen(next);
     setScreenState(SCREENS.includes(to) ? to : "home");
     // The old Leaderboard is the board's Weekend view.
@@ -370,7 +372,7 @@ export default function App() {
           )}
           {screen === "organize"    && <OrganizeScreen    event={event} library={library} onGo={go} weekendLabel={weekendLabel} />}
           {screen === "advanced"    && <AdvancedScreen    event={event} weekendLabel={weekendLabel} archived={readOnly} onGo={go} changePin={changePin} signIn={gated} />}
-          {screen === "setup"       && <SetupScreen       event={event} saveEvent={save} archived={readOnly} />}
+          {screen === "setup"       && <SetupScreen       event={event} saveEvent={save} onGo={go} archived={readOnly} />}
           {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} round={setupRound} archived={readOnly} />}
           {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} library={library} round={setupRound} archived={readOnly} />}
           {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={gated ? organizer : authed || !eventPin} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
@@ -379,12 +381,12 @@ export default function App() {
           {screen === "live"        && <LiveScreen        event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} startView={boardView} />}
           {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)}
             canManage={canManage} meId={loadMe(weekendId, event?.players || [])} />}
-          {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} onGo={go} archived={readOnly} />}
+          {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} onGo={go} archived={readOnly} open={setupOpen} />}
           {screen === "replay"      && <ReplayScreen      event={event} library={library} />}
           {screen === "thursday"    && <ThursdayScreen    event={event} saveEvent={save} />}
           {screen === "sixies"      && <SixiesScreen      event={event} saveEvent={save} library={library} />}
           {screen === "casual"      && <CasualScreen      library={library} />}
-          {screen === "tripinfo"    && <TripInfoScreen    event={event} saveEvent={save} canManage={organizerTools} onGo={go} archived={curArchived} />}
+          {screen === "tripinfo"    && <TripInfoScreen    event={event} saveEvent={save} canManage={organizerTools} archived={curArchived} />}
           {screen === "buyins"      && <BuyInScreen       event={event} saveEvent={save} canManage={organizerTools} archived={curArchived} />}
           {screen === "indexreq"    && <IndexRequestsScreen event={event} saveEvent={save} canManage={organizerTools} archived={curArchived} />}
           {screen === "record"      && <RecordScreen      event={event} library={library} weekendIndex={weekendIndex} weekendId={weekendId} />}

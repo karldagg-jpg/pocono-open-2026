@@ -36,7 +36,7 @@ describe("the Setup page", () => {
     const t = text(<OrganizeScreen event={EV} library={LIB} onGo={noop} />);
     expect(t).toMatch(/^Setup Pinehurst Invitational · May 21–23, 2027 Friday/);
     expect(t).toMatch(/Mid Pines Regular · [\d,]+ yards Change Groups 4 groups set Edit Saturday/);
-    expect(t).toMatch(/Saturday Mid Pines .* Groups Not set yet Set Sunday Tobacco Road Disc\/Plow · [\d,]+ yards Change Groups Set by the standings after round 2 Players 16 › Money \$500 has no place yet \$1,600 › Trip info › Advanced/);
+    expect(t).toMatch(/Saturday Mid Pines .* Groups Not set yet Set Sunday Tobacco Road Disc\/Plow · [\d,]+ yards Change Groups Set by the standings after round 2 Players 16 › Pots and buy-in \$500 has no place yet \$1,600 › Handicaps Handicap index › Trip info › Advanced/);
   });
 
   it("offers no final-round groups until somebody has a full round", () => {
@@ -49,19 +49,26 @@ describe("the Setup page", () => {
     const went = [];
     const page = OrganizeScreen({ event: EV, library: LIB, onGo: (s, o) => went.push([s, o?.round]) });
     find(page, (n) => typeof n.props?.onClick === "function").forEach((n) => n.props.onClick());
-    expect(went).toEqual([["courses", 1], ["pairings", 1], ["courses", 2], ["pairings", 2], ["courses", 3], ["setup", undefined], ["games", undefined], ["tripinfo", undefined], ["advanced", undefined]]);
-    // Buy-ins is on Money and index updates on Trip info.
+    expect(went).toEqual([["courses", 1], ["pairings", 1], ["courses", 2], ["pairings", 2], ["courses", 3], ["setup", undefined], ["games", undefined], ["games", undefined], ["tripinfo", undefined], ["advanced", undefined]]);
+    // Who has paid is on Pots and buy-in, and index updates on Players.
     const direct = new Set(went.map(([s]) => s));
     expect(SETUP_SCREENS.filter((s) => !direct.has(s))).toEqual(["buyins", "indexreq"]);
     expect(html(<GamesScreen event={EV} library={LIB} saveEvent={noop} onGo={noop} />)).toMatch(/<button[^>]*>.*?Who has paid/);
-    expect(html(<TripInfoScreen event={EV} saveEvent={noop} canManage onGo={noop} />)).toMatch(/<button[^>]*>.*?Index updates/);
+    expect(html(<SetupScreen event={EV} saveEvent={noop} onGo={noop} />)).toMatch(/<button[^>]*>.*?Index updates/);
+    expect(html(<TripInfoScreen event={EV} saveEvent={noop} canManage />)).not.toMatch(/Index updates/);
   });
 
   it("counts index updates waiting, missing indexes and players still to add", () => {
     const e = { ...EV, expectedPlayers: 18, players: EV.players.map((p, i) => (i === 1 ? { ...p, hcpIndex: null } : p)), indexRequests: { [EV.players[0].id]: { value: 9, at: 1 } } };
     const t = text(<OrganizeScreen event={e} library={LIB} onGo={noop} />);
-    expect(t).toMatch(/Trip info 1 index update waiting 1 ›/);
-    expect(t).toMatch(/Players No index yet: Steve 16 of 18 ›/);
+    expect(t).toMatch(/Players 1 index update waiting · No index yet: Steve 16 of 18 ›/);
+  });
+
+  it("shows how handicaps are played, and opens straight to the switch", () => {
+    expect(text(<OrganizeScreen event={EV} library={LIB} onGo={noop} />)).toMatch(/Handicaps Handicap index ›/);
+    const open = html(<GamesScreen event={EV} library={LIB} saveEvent={noop} open="handicaps" />);
+    expect(open).toMatch(/<details open=""[^>]*><summary[^>]*><span[^>]*>Handicaps/);
+    expect(html(<GamesScreen event={EV} library={LIB} saveEvent={noop} />)).not.toMatch(/<details open/);
   });
 
   it("uses round numbers without a date, for any number of rounds", () => {
@@ -127,7 +134,7 @@ describe("players", () => {
 describe("the Money page", () => {
   const t = text(<GamesScreen event={{ ...EV, tripExtras: 500 }} library={LIB} saveEvent={noop} onGo={noop} />);
   it("leads with what comes in and whether it all has a place", () => {
-    expect(t).toMatch(/^Money 16 players at \$100 \$1,600 All of it has a place/);
+    expect(t).toMatch(/^Pots and buy-in 16 players at \$100 \$1,600 All of it has a place/);
     expect(t).toMatch(/Trip extras About \$31 a player/);
     expect(t).toMatch(/What players see Pots \$1,100 Trip extras \$500/);
     expect(t).toMatch(/Buy-in appears Fri May 7, two weeks before/);
