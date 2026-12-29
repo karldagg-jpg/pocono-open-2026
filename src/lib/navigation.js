@@ -34,7 +34,7 @@ export const LABELS = {
   home: "Home", more: "More",
   scoring: "Scoring",
   live: "Board", scatts: "Scats",
-  winnings: "Winnings", record: "Record",
+  winnings: "Money", record: "Record",
   thursday: "Thursday", sixies: "Sixies", casual: "Casual", replay: "Replay",
   setup: "Players", courses: "Courses", games: "Games", pairings: "Pairings",
   tripinfo: "Trip info", buyins: "Buy-ins", indexreq: "Index updates",

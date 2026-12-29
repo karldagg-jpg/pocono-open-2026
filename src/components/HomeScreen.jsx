@@ -149,7 +149,7 @@ function During({ event, library, me, phase, onGo, tripInfo, weather, buyIn }) {
   const rounds = myRounds(event, library, me.id);
   const r = rounds.find((x) => x.roundId === phase.roundId) || null;
   const standing = myStanding(event, library, me.id);
-  const money = myMoney(event, library, me.id);
+  const money = myMoney(event, library, me.id, { soFar: true });
   const prev = previousRound(event, library, phase.roundId);
   const recap = roundRecap(event, library, prev, me.id);
   const score = () => { rememberScoringCard(r?.roundId, r?.group?.index); onGo("scoring"); };

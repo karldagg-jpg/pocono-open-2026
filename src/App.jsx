@@ -20,6 +20,7 @@ import { isOrganizer, signInRequired } from "./lib/organizers";
 import HomeScreen from "./components/HomeScreen";
 import TripInfoCard from "./components/TripInfoCard";
 import WeatherCard from "./components/WeatherCard";
+import BuyInCard from "./components/BuyInCard";
 import MyIndexCard from "./components/MyIndexCard";
 import TripInfoScreen from "./components/TripInfoScreen";
 import BuyInScreen from "./components/BuyInScreen";
@@ -348,6 +349,7 @@ export default function App() {
           ) : (<>
           {screen === "home"        && <HomeScreen       event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} archived={curArchived} onGo={go}
             tripInfo={<TripInfoCard event={event} />} weather={<WeatherCard event={event} library={library} />}
+            buyIn={(me) => <BuyInCard event={event} me={me} archived={curArchived} />}
             myIndex={(me) => <MyIndexCard event={event} playerId={me.id} saveEvent={save} archived={curArchived} />} />}
           {screen === "more"        && (
             <MoreMenu onGo={go} organizerTools={organizerTools} canManage={canManage} onUnlock={() => go(UNLOCK_SCREEN)}
@@ -363,7 +365,8 @@ export default function App() {
             meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
           {screen === "live"        && <LiveScreen        event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} startView={boardView} />}
-          {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)} />}
+          {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)}
+            canManage={canManage} meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} />}
           {screen === "replay"      && <ReplayScreen      event={event} library={library} />}
           {screen === "thursday"    && <ThursdayScreen    event={event} saveEvent={save} />}

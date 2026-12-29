@@ -3,11 +3,12 @@ import fs from "fs";
 import path from "path";
 import {
   isoDay, isDay, addDays, daysUntil, shortDate, countdownText, startDate, roundDate, tripDates, datesText,
-  tripPhase, courseParts, myGroup, myGroups, myRounds, myStanding, myMoney, previousRound, roundRecap, thePots,
+  tripPhase, courseParts, myGroup, myGroups, myRounds, myStanding, myMoney, previousRound, roundRecap,
   toParText, ordinal, moneyText, meKey, loadMe, saveMe, rememberScoringCard,
 } from "../src/lib/myTrip.js";
 import { buildWeekend } from "../scripts/create-pinehurst-2027.mjs";
 import { ENTRIES } from "../scripts/add-pinehurst-courses.mjs";
+import { wonSoFar } from "../src/lib/moneyView.js";
 import { settleWeekend } from "../src/lib/settlement.js";
 import { coursesFor } from "../src/lib/courses.js";
 
@@ -222,12 +223,15 @@ describe("standing, money and the recap (2026)", () => {
     expect(roundRecap(ev26, lib26, null, KARL)).toBeNull();
   });
 
-  it("lists the pots", () => {
-    expect(thePots(ev26)).toEqual({
-      buyIn: 100,
-      scatsByRound: [{ roundId: 1, pot: 100 }, { roundId: 2, pot: 100 }, { roundId: 3, pot: 300 }],
-      scats: 500, lowNet: 500, ctp: 0, hio: 100,
-    });
+  it("mid-weekend, Home counts the same winnings Money does", () => {
+    const ev = { ...ev26, startDate: "2026-07-31", rounds: { ...ev26.rounds, 3: { ...ev26.rounds[3], scores: {} } } };
+    const today = new Date(2026, 7, 1, 20);
+    const list = wonSoFar({ ...ev, courses: coursesFor(ev, lib26) }, { today });
+    expect(list.length).toBeGreaterThan(0);
+    for (const p of ev.players) {
+      const m = myMoney(ev, lib26, p.id, { soFar: true, today });
+      if (m) expect(m.won).toBe(list.find((w) => w.player.id === p.id)?.won || 0);
+    }
   });
 });
 

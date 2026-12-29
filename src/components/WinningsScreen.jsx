@@ -1,421 +1,259 @@
-import { CARD2, CREAM, G, GO, GOLD, M, R, FD, FB } from "../constants/theme";
-import { calcWinnings, calcLeaderboard, calcScatts, calcLowNet, calcCTP, calcBirdiePool, calcHIOBonus, gamblingPlayers, birdiePoolPlayers } from "../lib/golfLogic";
+import { useState } from "react";
+import { CREAM, M, FD } from "../constants/theme";
 import { settleWeekend, settlementTransfers } from "../lib/settlement";
-import { roundIds, roundCount } from "../lib/rounds";
-import { coursesFor } from "../lib/courses";
-import SettleUp from "./SettleUp";
-import BankSettle from "./BankSettle";
+import { withCourses } from "../lib/myTrip";
+import { moneyPhase, roundFinished } from "../lib/moneyPhase";
+import {
+  potList, potStates, stillToPlay, wonSoFar, scatsText, wonFrom, winners, yourSettlement,
+  buyInsMarked, theBooks, progressText, dollars, count, birdiePoolOn, roundName,
+} from "../lib/moneyView";
+import { roundIds } from "../lib/rounds";
 import { bankerPlan } from "../lib/banker";
-import ShareRecap from "./ShareRecap";
 import { paymentPlan } from "../lib/payments";
 import { weekendSignOff } from "../lib/signOff";
 import { applyFields } from "../lib/fieldPatch";
+import { Card, Hero, Row, More, Fine } from "./moneyUi";
+import BuyInCard from "./BuyInCard";
+import SettleUp from "./SettleUp";
+import BankSettle from "./BankSettle";
+import PotDetails from "./PotDetails";
+import ShareRecap from "./ShareRecap";
 
-const money = (n) => `${n < 0 ? "−" : "+"}$${Math.abs(n).toLocaleString()}`;
+const signed = (n) => `${n < 0 ? "−" : n > 0 ? "+" : ""}${dollars(n)}`;
 
-export default function WinningsScreen({ event, library, archived = false, saveEvent = null, weekendLabel = "", canAct = true }) {
-  const { players = [], rounds = {}, buyIn = 100, weekendBuyIn, games = {} } = event;
-  const courses = coursesFor(event, library);
-  const eventForCalc = { ...event, courses };
-  const winnings = calcWinnings(eventForCalc);
-  const settlement = settleWeekend(eventForCalc);
+// The Money screen. What it shows depends on where the trip is: the pots
+// beforehand, winnings while it's on, and the settle-up once it's over.
+//
+//   meId       the player this phone belongs to, or null
+//   canAct     may tick payments off
+//   canManage  the organizer: sees the reconciliation and roster notes
+export default function WinningsScreen({
+  event, library, archived = false, saveEvent = null, weekendLabel = "",
+  canAct = true, canManage = false, meId = null, today = new Date(),
+}) {
+  const ev = withCourses(event, library);
+  const phase = moneyPhase(event, library, { today, archived });
+  const props = { event, ev, library, archived, meId, today, canManage, weekendLabel };
+  return (
+    <div style={{ maxWidth: "640px", margin: "0 auto", padding: "22px 14px" }}>
+      <h1 style={{ fontFamily: FD, fontSize: "28px", fontWeight: 600, color: CREAM, margin: 0 }}>Money</h1>
+      {phase === "during" ? <During {...props} />
+        : phase === "after" ? <After {...props} saveEvent={saveEvent} canAct={canAct} />
+          : <Before {...props} />}
+    </div>
+  );
+}
+
+function Sub({ children }) {
+  return <div style={{ color: M, fontSize: "14px", margin: "2px 0 14px" }}>{children}</div>;
+}
+
+function Before({ event, ev, meId, today }) {
+  const pots = potList(ev);
+  const rows = [
+    ...pots.rows.map((r, i) => <Row key={r.key} first={!i} name={r.name} sub={r.how} value={dollars(r.pot)} />),
+    pots.birdiePool && <Row key="birdie" name="Birdie pool" sub="Settled among the players in it" value="Extra" />,
+    pots.extras > 0 && <ExtrasRow key="extras" amount={pots.extras} />,
+  ].filter(Boolean);
+  return (
+    <>
+      <Sub>What we’re playing for</Sub>
+      <BuyInCard event={event} me={meId} today={today} />
+      {pots.total > 0 && <Hero amount={dollars(pots.total)}>in the pots across {pots.over}</Hero>}
+      <Card title={rows.length ? "How you win it" : null}>
+        {rows.length ? rows : <Fine>The pots aren’t set yet.</Fine>}
+      </Card>
+    </>
+  );
+}
+
+function ExtrasRow({ amount, first = false }) {
+  return <Row first={first} name="Trip extras" sub="Part of your buy-in, not a pot" value={dollars(amount)} />;
+}
+
+function During({ event, ev, library, meId, today, canManage, weekendLabel }) {
+  const list = wonSoFar(ev, { today });
+  const ahead = list.filter((r) => r.won > 0);
+  const rest = list.filter((r) => !(r.won > 0));
+  const me = list.find((r) => String(r.player.id) === String(meId));
+  const open = stillToPlay(potStates(ev, { today }));
+  const left = open.reduce((t, s) => t + s.pot, 0);
+  const extras = potList(ev).extras;
+  const [showRest, setShowRest] = useState(false);
+  const someDone = roundIds(ev).some((r) => roundFinished(ev, r, { today }));
+
+  return (
+    <>
+      <Sub>{progressText(ev, { today })}</Sub>
+      {me ? (
+        <Hero title="You’ve won" amount={dollars(me.won)}>
+          {me.won > 0 ? scatsText(ev, me.scats) : left > 0 ? `${dollars(left)} still to play for` : null}
+        </Hero>
+      ) : left > 0 && <Hero title="Still to play for" amount={dollars(left)} />}
+
+      <Card title="Won so far">
+        {ahead.map((r, i) => (
+          <Row key={r.player.id} first={!i} name={r.player.name} you={r === me} value={dollars(r.won)}
+            sub={count(r.scats.reduce((t, s) => t + s.n, 0), "scat")} />
+        ))}
+        {ahead.length === 0 && <Fine>{someDone ? "No scats won yet." : "Scats pay out when each round finishes."}</Fine>}
+        {rest.length > 0 && (
+          <>
+            <More open={showRest} onClick={() => setShowRest(!showRest)}>
+              {ahead.length ? `${count(rest.length, "other")} still in the hunt` : `All ${rest.length} still in the hunt`}
+            </More>
+            {showRest && <Fine>{rest.map((r) => r.player.name).join(", ")}</Fine>}
+          </>
+        )}
+      </Card>
+
+      {open.length > 0 && (
+        <Card title="Still to play for">
+          {open.map((s, i) => (
+            <Row key={`${s.key}${s.roundId || ""}`} first={!i} name={s.label} sub={s.soFar && `So far: ${s.soFar}`} value={dollars(s.pot)} />
+          ))}
+        </Card>
+      )}
+
+      {birdiePoolOn(ev) && (
+        <Card title="Birdie pool"><Fine>Still in play. Settles after {roundName(ev, roundIds(ev).at(-1))}.</Fine></Card>
+      )}
+      {extras > 0 && <Card><ExtrasRow first amount={extras} /></Card>}
+      <ShareRecap event={event} library={library} label={weekendLabel || event.name} />
+      {canManage && <OrganizerNotes ev={ev} today={today} showNoCard={someDone} />}
+    </>
+  );
+}
+
+function After({ event, ev, library, archived, meId, today, canAct, canManage, saveEvent, weekendLabel }) {
+  const settlement = settleWeekend(ev);
   const transfers = settlementTransfers(settlement.rows);
   const signOff = weekendSignOff(event);
-  const plan = paymentPlan(transfers, { paid: event.paid || {} });
+  const paid = event.paid || {};
+  const plan = paymentPlan(transfers, { paid });
+  const bank = event.banker != null ? bankerPlan(settlement.rows, event.banker, { paid }) : null;
+  const ranked = winners(settlement.rows);
+  const me = ranked.find((r) => String(r.player.id) === String(meId)) || null;
+  const mine = me && yourSettlement(event, { meId, rows: settlement.rows, bank, transfers });
+  const marked = buyInsMarked(event);
+  const extras = potList(ev).extras;
+  const [details, setDetails] = useState(false);
+  const unfinished = roundIds(ev).some((r) => !roundFinished(ev, r, { today }));
+
   // One field per payment, so two people ticking at once don't undo each other.
-  const bank = event.banker != null ? bankerPlan(settlement.rows, event.banker, { paid: event.paid || {} }) : null;
   function togglePaid(p, on) {
     const f = { [`paid.${p.key}`]: on ? { at: Date.now() } : null };
     saveEvent(applyFields(event, f), f);
   }
+  const onToggle = saveEvent && canAct ? togglePaid : null;
 
-  const potByRound = games.scatts?.potByRound;
-  const ids = roundIds(event);
-  const scattsByRound = ids.map((rNum) => {
-    const round = rounds[rNum];
-    if (!round) return null;
-    const course = courses[round.courseId];
-    if (!course || !Object.keys(round.scores || {}).length) return null;
-    let roundBuyIn;
-    if (potByRound?.[rNum]) {
-      roundBuyIn = potByRound[rNum] / Math.max(players.length, 1);
-    } else if (games.scatts?.enabled && games.scatts?.pot) {
-      roundBuyIn = games.scatts.pot / roundCount(event) / Math.max(players.length, 1);
-    } else {
-      roundBuyIn = buyIn;
-    }
-    return calcScatts(round.scores || {}, course, players, roundBuyIn);
-  });
-
-  const hioResult = (games.hio?.enabled && games.hio?.pot) ? calcHIOBonus(eventForCalc) : null;
-
-  const { payouts: lnPayouts, positions: lnPositions, pot: lnPot, pcts: lnPcts, prizes: lnPrizes } = calcLowNet(eventForCalc);
-  const { payouts: ctpPayouts, totalWins: ctpWins, perWin: ctpPerWin, pot: ctpPot, ctpResults } = calcCTP(eventForCalc);
-
-  const bpConfig = games.birdiePool;
-  const birdiePoolEnabled = bpConfig === true || (bpConfig && typeof bpConfig === "object" && bpConfig.enabled !== false);
-  const gpPlayers = gamblingPlayers(eventForCalc);
-  const bpPlayers = birdiePoolPlayers(eventForCalc);
-  const birdieByRound = birdiePoolEnabled ? ids.map(rNum => {
-    const roundEnabled = bpConfig === true || bpConfig?.[rNum] !== false;
-    if (!roundEnabled) return null;
-    const round = rounds[rNum];
-    if (!round) return null;
-    const course = courses[round.courseId];
-    if (!course || !Object.keys(round.scores || {}).length) return null;
-    return calcBirdiePool(round.scores || {}, course, bpPlayers);
-  }) : [null, null, null];
-
-  // Sum birdie pool balances across all rounds
-  const birdieNetBalance = {};
-  bpPlayers.forEach(p => { birdieNetBalance[p.id] = 0; });
-  birdieByRound.forEach(r => {
-    if (!r) return;
-    bpPlayers.forEach(p => { birdieNetBalance[p.id] += r.netBalance[p.id] || 0; });
-  });
-
-  const numRounds = ids.filter((r) => rounds[r] && courses[rounds[r]?.courseId] && Object.keys(rounds[r]?.scores || {}).length).length;
-  const totalCollected = weekendBuyIn
-    ? players.length * weekendBuyIn
-    : players.length * buyIn * numRounds;
-  const totalPaidOut = Object.values(winnings).reduce((a, b) => a + b.total, 0);
-
-  const ctpHoles = games.ctp?.holes || {};
+  // With nobody named as holding the money, the list has everyone paying the
+  // buy-in now. Once some are already in, that isn't what people pay.
+  const listIsOff = !bank?.banker && !marked.none;
+  const status = archived ? "Final"
+    : signOff.required && !signOff.settled ? "Not final yet. Some cards still need signing"
+      : unfinished ? "Not final. Some cards were never finished"
+        : signOff.required ? "Final · all cards signed" : "Final";
 
   return (
-    <div style={{ maxWidth: "640px", margin: "0 auto", padding: "22px 14px" }}>
-      <div style={{ fontFamily: FD, fontSize: "28px", fontWeight: 600, color: CREAM, marginBottom: "4px" }}>
-        Winnings
-      </div>
-      <div style={{ color: M, fontSize: "14px", marginBottom: "18px" }}>
-        ${weekendBuyIn ?? buyIn}/player · {players.length} players
-      </div>
+    <>
+      <Sub>{status}</Sub>
+      {me && (
+        <Hero title="You won" amount={dollars(me.total)}>{wonFrom(me) || (me.playing || me.inBirdiePool ? "Next time." : "You weren’t in the games.")}</Hero>
+      )}
 
+      <Card title="To settle up">
+        {mine && (
+          <Row first
+            name={mine.kind === "collect" ? "You collect" : mine.kind === "pay" ? "You pay" : mine.kind === "bank" ? "You pay out" : "You’re all square"}
+            sub={mine.why} value={mine.kind === "square" ? null : dollars(mine.amount)} />
+        )}
+        {listIsOff && (
+          <Fine>
+            {canManage
+              ? `${marked.of === marked.marked ? "Every buy-in is" : `${marked.marked} of ${marked.of} buy-ins are`} marked paid, but this list has everyone paying theirs now. Choose who’s holding the money in Setup and it changes to what they pay each player.`
+              : "The organizer pays this out from the buy-ins already collected."}
+          </Fine>
+        )}
+        {bank?.banker ? (
+          <BankSettle plan={bank} signOff={signOff} archived={archived} startOpen={!archived && (!mine || mine.kind === "bank" || canManage)}
+            marked={marked} extras={extras} onToggle={onToggle} />
+        ) : (!listIsOff || canManage) && (
+          <SettleUp plan={plan} signOff={signOff} archived={archived} startOpen={!archived && (!mine || canManage)} onTogglePaid={onToggle} />
+        )}
+      </Card>
+
+      <WhoWonWhat rows={ranked} meId={meId} buyIn={settlement.buyIn} />
+
+      {extras > 0 && <Card><ExtrasRow first amount={extras} /></Card>}
       <ShareRecap event={event} library={library} label={weekendLabel || event.name} />
 
-      {/* Pot summary */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginBottom: "20px" }}>
-        <StatBox label="Total Collected" value={`$${totalCollected.toLocaleString()}`} color={GOLD} />
-        <StatBox label="Paid Out" value={`$${totalPaidOut.toLocaleString()}`} color={GO} />
-      </div>
+      <More open={details} onClick={() => setDetails(!details)} line={false}>How each pot was won</More>
+      {details && <PotDetails event={ev} />}
 
-      {/* ── Settle up ──
-          Every other section on this page answers "what did you win". This one
-          answers the only question anyone asks in the car park: after the
-          buy-in, am I up or down. */}
-      <Section title="Settle Up" color={GOLD}>
-        <div style={{ padding: "9px 14px", fontSize: "12px", color: M, borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
-          Winnings less the ${settlement.buyIn} buy-in. Positive means they collect.
-        </div>
-
-        {settlement.rows.map((r) => {
-          const up = r.net > 0, flat = r.net === 0;
-          return (
-            <div key={r.player.id} style={{ padding: "9px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)`, display: "flex", alignItems: "center", gap: "10px" }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: "14px", color: CREAM, fontWeight: 600 }}>
-                  {r.player.name}
-                  {!r.playing && <span style={{ color: M, fontWeight: 400, fontSize: "12px" }}> · not in</span>}
-                </div>
-                <div style={{ fontSize: "11px", color: M, marginTop: "2px" }}>
-                  {[
-                    r.staked ? `−$${r.staked} in` : null,
-                    r.scatts ? `scats $${r.scatts}` : null,
-                    r.lowNet ? `low net $${r.lowNet}` : null,
-                    r.ctp ? `CTP $${r.ctp}` : null,
-                    r.hio ? `HIO $${r.hio}` : null,
-                    r.birdie ? `birdies ${money(r.birdie)}` : null,
-                  ].filter(Boolean).join(" · ") || "no action"}
-                </div>
-              </div>
-              <div style={{ fontFamily: FB, fontSize: "16px", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: flat ? M : up ? GO : R }}>
-                {flat ? "$0" : money(r.net)}
-              </div>
-            </div>
-          );
-        })}
-
-        {/* The books rarely balance exactly. Say so, rather than let someone
-            find the gap themselves while holding the cash. */}
-        {(settlement.totals.unallocated !== 0 || settlement.totals.payoutDrift !== 0) && (
-          <div style={{ padding: "11px 14px", background: "rgba(201,168,76,0.05)", fontSize: "12px", color: M, lineHeight: 1.5 }}>
-            <div style={{ color: GOLD, fontWeight: 600, marginBottom: "3px" }}>Reconciliation</div>
-            ${settlement.totals.collected.toLocaleString()} collected · ${settlement.totals.pots.toLocaleString()} in the pots · ${settlement.totals.paidOut.toLocaleString()} paid out.
-            {settlement.totals.unallocated !== 0 && (
-              <> <strong style={{ color: CREAM }}>${Math.abs(settlement.totals.unallocated)}</strong>
-                {settlement.totals.unallocated > 0 ? " collected isn't in any pot" : " more is in the pots than was collected"} — check the pot amounts on Games.</>
-            )}
-            {settlement.totals.payoutDrift !== 0 && (
-              <> Payouts are ${Math.abs(settlement.totals.payoutDrift)} {settlement.totals.payoutDrift > 0 ? "over" : "under"} the pot total from rounding each scat share.</>
-            )}
-          </div>
-        )}
-
-        {/* Being on the roster and being in the game are different things, and
-            only one of them costs money. Russ sat in the 2026 books down $128
-            for a weekend he has no card in — worth asking about before anyone
-            settles up. On an archived weekend the money has long since changed
-            hands, so it reads as a note on the record rather than a job to do. */}
-        {settlement.stakedWithoutCard.length > 0 && (() => {
-          const ghosts = settlement.stakedWithoutCard
-            .map((p) => settlement.rows.find((r) => r.player.id === p.id))
-            .filter(Boolean);
-          const cost = ghosts.reduce((t, r) => t - r.net, 0);
-          return (
-            <div style={{ padding: "11px 14px", background: archived ? "rgba(201,168,76,0.05)" : "rgba(176,58,46,0.06)", fontSize: "12px", color: M, lineHeight: 1.5 }}>
-              <div style={{ color: archived ? GOLD : R, fontWeight: 600, marginBottom: "3px" }}>
-                {ghosts.length === 1 ? "A player with no card" : `${ghosts.length} players with no card`}
-              </div>
-              <strong style={{ color: CREAM }}>{ghosts.map((r) => r.player.name).join(", ")}</strong>
-              {ghosts.length === 1 ? " is" : " are"} in the money games but turned in no scorecard in any
-              round, and {ghosts.length === 1 ? "carries" : "carry"} <strong style={{ color: CREAM }}>${cost}</strong> of
-              the settlement.
-              {archived
-                ? " Left as it was played."
-                : " If they weren't in, remove them on Players; if they were, opt them out so no buy-in is charged."}
-            </div>
-          );
-        })()}
-
-        {settlement.staleOptOuts.length > 0 && (
-          <div style={{ padding: "10px 14px", background: "rgba(201,168,76,0.05)", fontSize: "12px", color: M }}>
-            {settlement.staleOptOuts.length} opt-out{settlement.staleOptOuts.length === 1 ? "" : "s"} left over from a player no longer on the roster. Harmless, but worth clearing on Players.
-          </div>
-        )}
-
-        {bank?.banker ? (
-          <BankSettle plan={bank} signOff={signOff} archived={archived}
-            onToggle={saveEvent && canAct ? togglePaid : null} />
-        ) : (
-          <SettleUp plan={plan} signOff={signOff} archived={archived}
-            onTogglePaid={saveEvent && canAct ? togglePaid : null} />
-        )}
-      </Section>
-
-      {/* ── Scatts ── */}
-      {(games.scatts?.enabled !== false) && (
-        /* The per-round pots are what actually gets played for; the flat `pot`
-           field goes stale the moment a round is set individually. */
-        <Section title="Scats / Skins" pot={settlement.pots.scatts} color={G}>
-          {scattsByRound.map((r, ri) => {
-            if (!r) return (
-              <div key={ri} style={{ padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)`, display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: M, fontSize: "13px" }}>Round {ids[ri]}</span>
-                <span style={{ color: M, fontSize: "12px" }}>Not scored</span>
-              </div>
-            );
-            return (
-              <div key={ri} style={{ padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                  <span style={{ color: CREAM, fontSize: "13px", fontWeight: 600 }}>Round {ids[ri]}</span>
-                  <span style={{ color: GO, fontSize: "12px" }}>
-                    ${r.totalPot.toLocaleString()} · {r.totalScatts} holes · ${r.scattValue.toFixed(0)}/hole
-                  </span>
-                </div>
-                <div style={{ fontSize: "12px", color: M }}>
-                  {Object.entries(r.holeWinners).map(([pid, n]) => {
-                    const p = players.find((pl) => pl.id === Number(pid));
-                    return `${p?.name}: ${n}`;
-                  }).join(" · ") || "No holes won yet"}
-                </div>
-              </div>
-            );
-          })}
-        </Section>
-      )}
-
-      {/* ── Low Net Tournament ── */}
-      {(games.lowNet?.enabled !== false) && (
-        <Section title="Low Net Tournament" pot={lnPot} color={GO}>
-          {lnPositions.length === 0 ? (
-            <div style={{ padding: "12px 14px", fontSize: "13px", color: M }}>
-              Complete all {ids.length} rounds to see tournament results.
-            </div>
-          ) : (
-            <>
-              {lnPositions.slice(0, 3).map((group, posIdx) => {
-                const prize = lnPrizes?.[posIdx] || 0;
-                const pct = lnPcts?.[posIdx] || 0;
-                const isTie = group.length > 1;
-                const share = isTie ? Math.round(prize / group.length) : prize;
-                return (
-                  <div key={posIdx} style={{ padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                      <div style={{ fontSize: "13px", fontWeight: 700, color: posIdx === 0 ? GO : posIdx === 1 ? "#c0a060" : G, minWidth: "28px" }}>
-                        {posIdx + 1}{isTie ? "T" : ""}
-                      </div>
-                      <div style={{ flex: 1 }}>
-                        {group.map((r) => (
-                          <div key={r.player.id} style={{ fontSize: "13px", color: CREAM }}>{r.player.name}</div>
-                        ))}
-                      </div>
-                      <div style={{ textAlign: "right" }}>
-                        <div style={{ fontSize: "15px", fontWeight: 700, color: GO }}>${share.toLocaleString()}</div>
-                        <div style={{ fontSize: "10px", color: M }}>
-                          {isTie ? `split ${pct}%` : `${pct}%`} · Net {group[0].total}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-              {lnPositions.length > 3 && (
-                <div style={{ padding: "8px 14px", fontSize: "12px", color: M }}>
-                  + {lnPositions.slice(3).flat().length} more players not in prize positions
-                </div>
-              )}
-            </>
-          )}
-        </Section>
-      )}
-
-      {/* ── Closest to Pin ── */}
-      {(games.ctp?.enabled !== false) && (
-        <Section title="Closest to Pin" pot={ctpPot} color={GOLD}>
-          {ids.map((rNum) => {
-            const holes = ctpHoles[rNum] || [];
-            if (!holes.length) return (
-              <div key={rNum} style={{ padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)`, display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: M, fontSize: "13px" }}>Round {rNum}</span>
-                <span style={{ color: M, fontSize: "12px" }}>No holes configured</span>
-              </div>
-            );
-            return (
-              <div key={rNum} style={{ padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
-                <div style={{ fontSize: "13px", color: CREAM, fontWeight: 600, marginBottom: "6px" }}>Round {rNum}</div>
-                {holes.map((holeIdx) => {
-                  const winnerId = ctpResults?.[rNum]?.[holeIdx];
-                  const winner = players.find((p) => p.id === winnerId);
-                  const dist = games.ctp?.distances?.[rNum]?.[holeIdx];
-                  return (
-                    <div key={holeIdx} style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", marginBottom: "4px" }}>
-                      <span style={{ color: M }}>Hole {holeIdx + 1}</span>
-                      <span style={{ color: winner ? CREAM : M }}>
-                        {winner
-                          ? `${winner.name}${dist ? ` · ${dist} ft` : ""} · $${ctpPerWin?.toLocaleString() || "—"}`
-                          : "Not recorded"}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </Section>
-      )}
-
-      {/* ── HIO Bonus ── */}
-      {hioResult && (
-        <Section title="Hole in One Bonus" pot={hioResult.pot} color={GOLD}>
-          {hioResult.hioWinners.length === 0 ? (
-            <div style={{ padding: "12px 14px", fontSize: "13px", color: M }}>No hole in ones recorded yet.</div>
-          ) : hioResult.hioWinners.map((hw, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
-              <span style={{ fontSize: "13px", color: CREAM }}>{hw.player.name} · R{hw.round} H{hw.hole}</span>
-              <span style={{ fontSize: "14px", fontWeight: 700, color: GO }}>${hioResult.perWinner.toLocaleString()}</span>
-            </div>
-          ))}
-        </Section>
-      )}
-
-      {/* ── Birdie Pool ── */}
-      {birdiePoolEnabled && (
-        <Section title="Birdie / Eagle / HIO Pool" color={G}>
-          {birdieByRound.map((r, ri) => {
-            if (!r) return (
-              <div key={ri} style={{ padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)`, display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: M, fontSize: "13px" }}>Round {ids[ri]}</span>
-                <span style={{ color: M, fontSize: "12px" }}>Not scored</span>
-              </div>
-            );
-            return (
-              <div key={ri} style={{ padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
-                <div style={{ fontSize: "13px", fontWeight: 600, color: CREAM, marginBottom: "6px" }}>Round {ids[ri]}</div>
-                {r.holesDetail.length === 0 ? (
-                  <div style={{ fontSize: "12px", color: M }}>No birdies or better yet</div>
-                ) : r.holesDetail.map(hd => (
-                  <div key={hd.hole} style={{ marginBottom: "4px" }}>
-                    {hd.events.map((ev, ei) => {
-                      const typeColor = ev.type === 'hio' ? GOLD : ev.type === 'eagle' ? GO : G;
-                      const typeLabel = ev.type === 'hio' ? 'HIO' : ev.type === 'eagle' ? 'Eagle' : 'Birdie';
-                      return (
-                        <div key={ei} style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", padding: "2px 0" }}>
-                          <span style={{ color: M }}>H{hd.hole} · <span style={{ color: typeColor, fontWeight: 700 }}>{typeLabel}</span> · {ev.scorerName.split(" ")[0]}</span>
-                          <span style={{ color: GO, fontWeight: 600 }}>+${ev.payout}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-          {/* Per-player net balance */}
-          <div style={{ padding: "10px 14px" }}>
-            <div style={{ fontSize: "11px", color: M, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 600, marginBottom: "8px" }}>Net Balance</div>
-            {bpPlayers
-              .map(p => ({ p, bal: birdieNetBalance[p.id] || 0 }))
-              .sort((a, b) => b.bal - a.bal)
-              .map(({ p, bal }) => (
-                <div key={p.id} style={{ display: "flex", justifyContent: "space-between", fontSize: "13px", padding: "3px 0" }}>
-                  <span style={{ color: bal > 0 ? CREAM : M }}>{p.name}</span>
-                  <span style={{ fontWeight: 700, color: bal > 0 ? GO : bal < 0 ? R : M }}>
-                    {bal > 0 ? `+$${bal}` : bal < 0 ? `-$${Math.abs(bal)}` : "—"}
-                  </span>
-                </div>
-              ))}
-          </div>
-        </Section>
-      )}
-
-      {/* ── Player Summary ── */}
-      <div className="card2">
-        <div className="card-header">Player Summary</div>
-        {players
-          .map((p) => {
-            const w = winnings[p.id] || { scatts: 0, lowNet: 0, ctp: 0, hio: 0, total: 0 };
-            const birdieNet = birdieNetBalance[p.id] || 0;
-            const netTotal = w.total + birdieNet;
-            return { p, w, birdieNet, netTotal };
-          })
-          .sort((a, b) => b.netTotal - a.netTotal)
-          .map(({ p, w, birdieNet, netTotal }) => (
-            <div key={p.id} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
-              <div style={{ flex: 1, fontSize: "14px", color: netTotal > 0 ? CREAM : M }}>{p.name}</div>
-              <div style={{ fontSize: "11px", color: M, textAlign: "right" }}>
-                {w.scatts > 0 && <span style={{ color: G }}>Scats ${w.scatts} </span>}
-                {w.lowNet > 0 && <span style={{ color: GO }}>LN ${w.lowNet} </span>}
-                {w.ctp > 0 && <span style={{ color: GOLD }}>CTP ${w.ctp} </span>}
-                {w.hio > 0 && <span style={{ color: GOLD }}>HIO ${w.hio} </span>}
-                {birdieNet !== 0 && <span style={{ color: birdieNet > 0 ? G : R }}>Birdie {birdieNet > 0 ? `+$${birdieNet}` : `-$${Math.abs(birdieNet)}`}</span>}
-              </div>
-              <div style={{ fontSize: "18px", fontWeight: 700, color: netTotal > 0 ? GO : netTotal < 0 ? R : M, minWidth: "64px", textAlign: "right" }}>
-                {netTotal >= 0 ? `$${netTotal.toLocaleString()}` : `-$${Math.abs(netTotal).toLocaleString()}`}
-              </div>
-            </div>
-          ))}
-      </div>
-    </div>
+      {canManage && <OrganizerNotes ev={ev} today={today} over archived={archived} showNoCard />}
+    </>
   );
 }
 
-function Section({ title, pot, color, children }) {
+/** The winners, everyone on a tap, and net after the buy-in on another. */
+export function WhoWonWhat({ rows, meId = null, buyIn = 0, startOpen = false, startNet = false }) {
+  const [open, setOpen] = useState(startOpen);
+  const [net, setNet] = useState(startNet);
+  const isMe = (r) => String(r.player.id) === String(meId);
+  const field = rows.filter((r) => r.playing || r.inBirdiePool);
+  const top = field.filter((r) => r.total > 0).slice(0, 3);
+  const mine = field.find(isMe);
+  const shown = open ? field : mine && !top.includes(mine) ? [...top, mine] : top;
   return (
-    <div className="card2" style={{ marginBottom: "16px" }}>
-      <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-        <span style={{ color }}>{title}</span>
-        {pot > 0 && <span style={{ color: GO }}>${pot.toLocaleString()} pot</span>}
-      </div>
-      {children}
-    </div>
+    <Card title="Who won what">
+      {shown.map((r, i) => (
+        <Row key={r.player.id} first={!i} you={isMe(r)} name={r.player.name} plain={net}
+          sub={net ? null : wonFrom(r)} value={net ? signed(r.net) : dollars(r.total)} />
+      ))}
+      {!shown.length && <Fine>Nobody won a pot.</Fine>}
+      {net && <Fine>{buyIn > 0 ? `After the ${dollars(buyIn)} buy-in and the birdie pool.` : "After the birdie pool."}</Fine>}
+      {field.length > top.length && <More open={open} onClick={() => setOpen(!open)}>{open ? "Show fewer" : "See everyone"}</More>}
+      <button onClick={() => setNet(!net)} aria-pressed={net}
+        style={{ display: "block", minHeight: "36px", border: "none", background: "transparent", padding: "4px 0", color: M, font: "inherit", fontSize: "13px", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>
+        {net ? "Show what they won" : "Show net after the buy-in"}
+      </button>
+    </Card>
   );
 }
 
-function StatBox({ label, value, color }) {
+// For the organizer only: whether the money adds up, and who to ask about.
+function OrganizerNotes({ ev, today, over = false, archived = false, showNoCard = false }) {
+  const s = settleWeekend(ev);
+  const b = theBooks(ev, { today, over });
+  const ghosts = showNoCard ? s.stakedWithoutCard.map((p) => s.rows.find((r) => r.player.id === p.id)).filter(Boolean) : [];
+  const cost = ghosts.reduce((t, r) => t - r.net, 0);
+  const one = ghosts.length === 1;
   return (
-    <div className="stat-box">
-      <div className="val" style={{ color }}>{value}</div>
-      <div className="lbl">{label}</div>
-    </div>
+    <Card title="For the organizer">
+      <Fine>
+        {dollars(b.buyIns)} in buy-ins: {dollars(b.pots)} in the pots{b.extras > 0 && `, ${dollars(b.extras)} in trip extras`}.
+        {b.unaccounted > 0 && ` ${dollars(b.unaccounted)} isn’t in a pot or trip extras.`}
+        {b.unaccounted < 0 && ` That’s ${dollars(b.unaccounted)} more than the buy-ins.`}
+      </Fine>
+      <Fine>
+        {dollars(b.paid)} {over ? "paid out" : "won so far"}.
+        {b.stillToPlay > 0 && ` ${dollars(b.stillToPlay)} still to play for.`}
+        {b.unwon > 0 && ` ${dollars(b.unwon)} that nobody won.`}
+        {b.rounding !== 0 && ` Rounding to whole dollars pays ${dollars(b.rounding)} ${b.rounding > 0 ? "more" : "less"} than the pots.`}
+        {b.mismatch !== 0 && ` ${dollars(b.mismatch)} doesn’t match a round’s pot. Check the pot amounts in Setup.`}
+      </Fine>
+      {ghosts.length > 0 && (
+        <Fine>
+          <strong style={{ color: CREAM }}>{one ? "A player with no card" : `${ghosts.length} players with no card`}:</strong> {ghosts.map((r) => r.player.name).join(", ")}.
+          {over
+            ? ` ${one ? "Counts" : "They count"} for ${dollars(cost)} of the settlement.${archived ? " Left as it was played." : ` If ${one ? "they weren’t" : "any weren’t"} in, opt them out or remove them in Setup.`}`
+            : ` In the money games, with no scores in any round yet.`}
+        </Fine>
+      )}
+      {s.staleOptOuts.length > 0 && (
+        <Fine>{count(s.staleOptOuts.length, "opt-out")} left over from a player no longer on the roster. Harmless.</Fine>
+      )}
+    </Card>
   );
 }

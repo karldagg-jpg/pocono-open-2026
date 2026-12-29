@@ -1,20 +1,20 @@
 import { useState } from "react";
-import { CREAM, G, GO, GOLD, M, R, FB } from "../constants/theme";
+import { CREAM, G, GO, GOLD, M, FB } from "../constants/theme";
 import { paidSummary } from "../lib/payments";
 import { describeGroup } from "../lib/signOff";
 
 // Who pays whom, with a tick when it's done. While any card is still unsigned
 // the amounts are provisional and say so.
-export default function SettleUp({ plan, signOff, archived = false, onTogglePaid = null }) {
-  const [open, setOpen] = useState(!archived);
+export default function SettleUp({ plan, signOff, archived = false, startOpen = !archived, onTogglePaid = null }) {
+  const [open, setOpen] = useState(startOpen);
   if (!plan.length) return null;
   const sum = paidSummary(plan);
   const waiting = signOff && !signOff.settled;
 
   return (
-    <div style={{ padding: "10px 14px" }}>
+    <div style={{ padding: "8px 0 4px" }}>
       <button onClick={() => setOpen(!open)} aria-expanded={open}
-        style={{ border: "none", background: "transparent", color: GOLD, fontFamily: FB, fontSize: "14px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
+        style={{ border: "none", background: "transparent", color: GOLD, fontFamily: FB, fontSize: "14px", fontWeight: 700, cursor: "pointer", padding: 0, minHeight: "36px", textAlign: "left" }}>
         {open ? "Hide" : "Show"} who pays whom · {sum.done} of {sum.total} paid
       </button>
 
@@ -43,7 +43,7 @@ export default function SettleUp({ plan, signOff, archived = false, onTogglePaid
 
 export function Provisional({ signOff }) {
   return (
-    <div role="status" style={{ fontSize: "13px", color: R, background: "rgba(176,32,32,.06)", padding: "9px 11px", borderRadius: "9px", lineHeight: 1.45 }}>
+    <div role="status" style={{ fontSize: "13px", color: CREAM, background: "#fbf3dc", padding: "9px 11px", borderRadius: "9px", lineHeight: 1.45 }}>
       <strong>Provisional.</strong> These amounts can still change — not every card is signed:
       <ul style={{ margin: "4px 0 0", paddingLeft: "18px" }}>
         {signOff.pending.map((g) => <li key={`${g.roundId}-${g.key}`}>{describeGroup(g)}{g.stale ? " (changed since signing)" : ""}</li>)}

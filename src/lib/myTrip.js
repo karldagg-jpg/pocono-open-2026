@@ -17,7 +17,8 @@ import { coursesFor, roundStarted } from "./courses.js";
 import { groupList } from "./pairings.js";
 import { liveRound, liveWeekend } from "./liveBoard.js";
 import { boardRecap } from "./boardRecap.js";
-import { settleWeekend, totalPots } from "./settlement.js";
+import { settleWeekend } from "./settlement.js";
+import { wonSoFar } from "./moneyView.js";
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -221,12 +222,16 @@ export function myStanding(event, library, playerId) {
   };
 }
 
-/** What the player has won (and is up or down) — the Winnings screen's numbers. */
-export function myMoney(event, library, playerId) {
+/**
+ * What the player has won (and is up or down) — the Money screen's numbers.
+ * soFar: mid-weekend, count only what can't change any more, as Money does.
+ */
+export function myMoney(event, library, playerId, { soFar = false, today = new Date() } = {}) {
   const ev = withCourses(event, library);
   const row = settleWeekend(ev).rows.find((r) => r.player.id === playerId);
   if (!row) return null;
-  return { won: row.won, staked: row.staked, net: row.net, playing: row.playing, scatts: row.scatts, lowNet: row.lowNet, ctp: row.ctp, hio: row.hio, birdie: row.birdie };
+  const won = soFar ? (wonSoFar(ev, { today }).find((w) => w.player.id === playerId)?.won || 0) : row.won;
+  return { won, staked: row.staked, net: row.net, playing: row.playing, scatts: row.scatts, lowNet: row.lowNet, ctp: row.ctp, hio: row.hio, birdie: row.birdie };
 }
 
 /** The round before this one that has scores, for the recap. */
@@ -251,23 +256,6 @@ export function roundRecap(event, library, roundId, playerId) {
     mine: mine && mine.started ? { gross: mine.gross, netToPar: mine.netToPar, position: mine.position, tied: mine.tied, thru: mine.thru, complete: mine.complete } : null,
     lowNet: chips.lowNet,
     mostBirdies: chips.mostBirdies,
-  };
-}
-
-/** What's in the pots: the buy-in, scats round by round, low net and the rest. */
-export function thePots(event) {
-  const g = event?.games || {};
-  const pots = totalPots(event);
-  const byRound = g.scatts?.potByRound
-    ? roundIds(event).map((r) => ({ roundId: r, pot: Number(g.scatts.potByRound[r]) || 0 })).filter((x) => x.pot > 0)
-    : [];
-  return {
-    buyIn: Number(event?.weekendBuyIn ?? event?.buyIn ?? 0) || 0,
-    scatsByRound: byRound,
-    scats: pots.scatts,
-    lowNet: pots.lowNet,
-    ctp: pots.ctp,
-    hio: pots.hio,
   };
 }
 

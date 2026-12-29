@@ -1,30 +1,32 @@
 import { useState } from "react";
-import { CARD, CARD2, CREAM, G, GO, GOLD, M, R, FD, FB } from "../constants/theme";
-import { calcScatts } from "../lib/golfLogic";
-import { roundIds, roundCount, isFinalRound } from "../lib/rounds";
-import { coursesFor } from "../lib/courses";
+import { CREAM, G, GO, GOLD, M, FD } from "../constants/theme";
+import { roundIds } from "../lib/rounds";
+import { coursesFor, roundStarted } from "../lib/courses";
+import { withCourses } from "../lib/myTrip";
+import { roundScats, count, holeRanges } from "../lib/moneyView";
+import { roundFinished } from "../lib/moneyPhase";
 
-export default function ScattsScreen({ event, library }) {
-  const { players = [], rounds = {}, buyIn = 100, weekendBuyIn, games = {} } = event;
-  const courses = coursesFor(event, library);
-  const [activeRound, setActiveRound] = useState(1);
+export default function ScattsScreen({ event, library, today = new Date() }) {
+  const players = event.players || [];
+  const ev = withCourses(event, library);
+  const ids = roundIds(event);
+  // Opens on the round being played, or the last one that was.
+  const [activeRound, setActiveRound] = useState(() => [...ids].reverse().find((r) => roundStarted(event, r)) ?? ids[0]);
 
-  const round = rounds[activeRound] || {};
-  const course = courses[round.courseId || activeRound];
-  const potByRound = games.scatts?.potByRound;
-  const scattsBuyIn = potByRound?.[activeRound]
-    ? potByRound[activeRound] / Math.max(players.length, 1)
-    : games.scatts?.enabled && games.scatts?.pot
-    ? games.scatts.pot / roundCount(event) / Math.max(players.length, 1)
-    : weekendBuyIn
-    ? weekendBuyIn / roundCount(event)
-    : buyIn;
-  const totalPot = players.length * scattsBuyIn;
+  const course = coursesFor(event, library)[event.rounds?.[activeRound]?.courseId];
+  // Same field, handicaps and pot as the settlement, so the two always agree.
+  const result = roundScats(ev, activeRound);
+  const done = roundFinished(event, activeRound, { today });
 
-  const useIndex = games?.useIndexHcp !== false;
-  const result = course && Object.keys(round.scores || {}).length
-    ? calcScatts(round.scores || {}, course, players, scattsBuyIn, useIndex)
-    : null;
+  const inGames = new Set(players.map((p) => p.id));
+  const cards = Object.entries(event.rounds?.[activeRound]?.scores || {}).filter(([id]) => inGames.has(Number(id))).map(([, c]) => c || []);
+  const played = (h) => cards.some((c) => Number(c[h]) > 0);
+  const rows = result ? result.holeResults : [];
+  // A row for each hole someone won or tied. The rest fold into a line each.
+  const shown = rows.filter((r) => r.winner || r.tied);
+  const blank = rows.filter((r) => !r.winner && !r.tied && played(r.hole - 1)).map((r) => r.hole);
+  const toCome = rows.filter((r) => !played(r.hole - 1)).map((r) => r.hole);
+  const holesWord = (list) => (list.length === 1 ? "Hole" : "Holes");
 
   return (
     <div style={{ maxWidth: "600px", margin: "0 auto", padding: "22px 14px" }}>
@@ -32,12 +34,12 @@ export default function ScattsScreen({ event, library }) {
         Scats
       </div>
       <div style={{ color: M, fontSize: "14px", marginBottom: "18px" }}>
-        Gross birdie &gt; eagle &gt; HIO · ties = no winner · net birdie+ if no gross · ${buyIn}/round
+        Win a hole outright. Gross birdie or better beats net. Ties win nothing.
       </div>
 
       {/* Round tabs */}
       <div className="round-tabs">
-        {roundIds(event).map((r) => (
+        {ids.map((r) => (
           <button key={r} onClick={() => setActiveRound(r)}
             className={`round-tab${activeRound === r ? " active" : ""}`}>
             Round {r}
@@ -50,8 +52,8 @@ export default function ScattsScreen({ event, library }) {
           {/* Summary */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px", marginBottom: "18px" }}>
             <div className="stat-box">
-              <div className="val" style={{ color: GO }}>${result.totalPot.toLocaleString()}</div>
-              <div className="lbl">Total Pot</div>
+              <div className="val" style={{ color: GO }}>${Math.round(result.totalPot).toLocaleString()}</div>
+              <div className="lbl">Pot</div>
             </div>
             <div className="stat-box">
               <div className="val" style={{ color: G }}>{result.totalScatts}</div>
@@ -59,24 +61,23 @@ export default function ScattsScreen({ event, library }) {
             </div>
             <div className="stat-box">
               <div className="val" style={{ color: GOLD }}>{result.totalScatts ? `$${result.scattValue.toFixed(0)}` : "—"}</div>
-              <div className="lbl">Per Scatt</div>
+              <div className="lbl">Per Scat</div>
             </div>
           </div>
 
           {/* Player payouts */}
           {Object.keys(result.holeWinners).length > 0 && (
             <div className="card2" style={{ marginBottom: "16px" }}>
-              <div className="card-header">Payouts</div>
+              <div className="card-header">{done ? "Payouts" : "If the round ended now"}</div>
               {Object.entries(result.holeWinners)
                 .sort((a, b) => b[1] - a[1])
                 .map(([pid, scatts]) => {
                   const p = players.find((pl) => pl.id === Number(pid));
-                  const payout = scatts * result.scattValue;
                   return (
                     <div key={pid} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", borderBottom: `1px solid rgba(201,168,76,0.08)` }}>
                       <div style={{ flex: 1, fontSize: "14px", color: CREAM }}>{p?.name || "?"}</div>
-                      <div style={{ fontSize: "13px", color: G }}>{scatts} scat{scatts !== 1 ? "s" : ""}</div>
-                      <div style={{ fontSize: "16px", fontWeight: 700, color: GO }}>${Math.round(payout)}</div>
+                      <div style={{ fontSize: "13px", color: G }}>{count(scatts, "scat")}</div>
+                      <div style={{ fontSize: "16px", fontWeight: 700, color: GO }}>${result.paid[pid]}</div>
                     </div>
                   );
                 })}
@@ -86,7 +87,7 @@ export default function ScattsScreen({ event, library }) {
           {/* Hole-by-hole results */}
           <div className="card2">
             <div className="card-header">Hole Results</div>
-            {result.holeResults.map((hr) => {
+            {shown.map((hr) => {
               const typeLabel = hr.type === 'hio' ? 'HIO' : hr.type === 'eagle' ? 'Eagle' : hr.type === 'birdie' ? 'Birdie' : hr.type === 'net' ? 'Net' : null;
               const typeColor = hr.type === 'hio' ? GOLD : hr.type === 'eagle' ? GO : hr.type === 'birdie' ? G : M;
               return (
@@ -99,9 +100,9 @@ export default function ScattsScreen({ event, library }) {
                     {hr.hole}
                   </div>
                   <div style={{ flex: 1, fontSize: "13px", color: hr.winner ? CREAM : M }}>
-                    {hr.winner ? hr.winner.name : hr.push ? "Tied" : "—"}
+                    {hr.winner ? hr.winner.name : "Tied"}
                   </div>
-                  {hr.winner && typeLabel && (
+                  {hr.winner && typeLabel && hr.type !== 'net' && (
                     <div style={{ fontSize: "11px", color: typeColor, fontWeight: 700 }}>{typeLabel}</div>
                   )}
                   {hr.winner && hr.type === 'net' && <div style={{ fontSize: "12px", color: G }}>Net {hr.net}</div>}
@@ -111,8 +112,10 @@ export default function ScattsScreen({ event, library }) {
                 </div>
               );
             })}
-            <div style={{ padding: "8px 14px", borderTop: `1px solid rgba(255,255,255,0.06)`, fontSize: "11px", color: M }}>
-              Ties = nobody wins · Pot ÷ holes won = value per scat
+            {blank.length > 0 && <Folded>{holesWord(blank)} {holeRanges(blank)}: {done ? "no birdies, gross or net" : "no birdies yet"}</Folded>}
+            {toCome.length > 0 && <Folded>{holesWord(toCome)} {holeRanges(toCome)} {done ? "not played" : "still to play"}</Folded>}
+            <div style={{ padding: "9px 14px", fontSize: "12px", color: M }}>
+              Each scat is worth the pot divided by the holes won.
             </div>
           </div>
         </>
@@ -123,4 +126,8 @@ export default function ScattsScreen({ event, library }) {
       )}
     </div>
   );
+}
+
+function Folded({ children }) {
+  return <div style={{ padding: "9px 14px", fontSize: "13px", color: M, borderBottom: "1px solid rgba(201,168,76,0.08)" }}>{children}</div>;
 }

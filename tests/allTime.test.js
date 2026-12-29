@@ -85,9 +85,10 @@ describe("careerTable", () => {
     expect(t.filter((r) => r.wins).map((r) => r.name)).toEqual(["Steve"]);
   });
 
-  it("is sorted by money", () => {
-    const nets = careerTable(playedWeekends(ONE, LIB)).map((r) => r.net);
-    expect(nets).toEqual([...nets].sort((a, b) => b - a));
+  it("is sorted by total won, which is never negative", () => {
+    const won = careerTable(playedWeekends(ONE, LIB)).map((r) => r.won);
+    expect(won).toEqual([...won].sort((a, b) => b - a));
+    expect(won.every((n) => n >= 0)).toBe(true);
   });
 });
 
