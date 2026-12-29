@@ -2,7 +2,7 @@
 // A save that writes a whole block (all the games, all the pairings) writes it
 // as this phone last saw it — and anything another phone saved in between is
 // lost. With four groups out at once that's closest-to-the-pin results
-// vanishing, or a settings change on the Games screen wiping results recorded
+// vanishing, or a settings change on the Money screen wiping results recorded
 // on the course since it was opened.
 //
 // Firestore can update one field deep inside the document by its dot-path
@@ -49,28 +49,4 @@ export function ctpResultFields(roundId, hole, { winnerId, distance = "", log = 
 export function ctpClearFields(roundId, hole) {
   const at = `${roundId}.${hole}`;
   return { [`games.ctp.results.${at}`]: null, [`games.ctp.distances.${at}`]: null, [`games.ctp.log.${at}`]: null };
-}
-
-/**
- * The Games screen's save: its settings, field by field, plus only the
- * closest-to-the-pin winners changed on that screen. Results recorded on the
- * course are never rewritten by it.
- *   ctpEdits: { "round.hole": winnerId | null }
- */
-export function gamesSettingsFields({ games, useIndexHcp, birdiePool, weekendBuyIn, optOuts, birdieOptOuts }, ctpEdits = {}) {
-  const f = {
-    weekendBuyIn,
-    optOuts: [...(optOuts || [])],
-    birdieOptOuts: [...(birdieOptOuts || [])],
-    "games.useIndexHcp": useIndexHcp,
-    "games.birdiePool": birdiePool,
-  };
-  for (const k of ["scatts", "lowNet", "hio"]) if (games?.[k]) f[`games.${k}`] = games[k];
-  if (games?.ctp) {
-    f["games.ctp.enabled"] = !!games.ctp.enabled;
-    f["games.ctp.pot"] = Number(games.ctp.pot) || 0;
-    f["games.ctp.holes"] = games.ctp.holes || {};
-  }
-  for (const [at, winnerId] of Object.entries(ctpEdits)) f[`games.ctp.results.${at}`] = winnerId ?? null;
-  return f;
 }

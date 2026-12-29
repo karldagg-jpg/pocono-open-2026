@@ -16,18 +16,22 @@ export const SECTIONS = [
   // Settle up lives inside Winnings.
   { id: "money", label: "Money", screens: ["winnings", "record"] },
   // More is a menu rather than a row of tabs: it collects everything else.
-  { id: "more",  label: "More",  screens: ["more", "thursday", "sixies", "casual", "replay", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"] },
+  { id: "more",  label: "More",  screens: ["more", "thursday", "sixies", "casual", "replay", "organize", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq", "advanced"] },
 ];
 
 // Getting the weekend ready. These sit behind organizer sign-in (or the PIN)
 // exactly as they did under the old Setup menu.
-export const ORGANIZER_SCREENS = ["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"];
+// One page, Setup ("organize"), leads to all the others.
+export const ORGANIZER_SCREENS = ["organize", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq", "advanced"];
+
+/** The screens opened from the Setup page, which is also the way back from them. */
+export const SETUP_SCREENS = ORGANIZER_SCREENS.filter((s) => s !== "organize");
 
 // The More menu, in order. Organizer tools come last, in their own group.
 export const MORE_GROUPS = [
   { id: "games",     title: "Weekend games", screens: ["thursday", "sixies", "casual"] },
   { id: "lookback",  title: "Look back",     screens: ["replay"] },
-  { id: "organizer", title: "Organizer",     screens: ORGANIZER_SCREENS },
+  { id: "organizer", title: "Organizer",     screens: ["organize"] },
 ];
 
 export const LABELS = {
@@ -36,8 +40,8 @@ export const LABELS = {
   live: "Live", leaderboard: "Leaderboard", scatts: "Scats",
   winnings: "Winnings", record: "Record",
   thursday: "Thursday", sixies: "Sixies", casual: "Casual", replay: "Replay",
-  setup: "Players", courses: "Courses", games: "Games", pairings: "Pairings",
-  tripinfo: "Trip info", buyins: "Buy-ins", indexreq: "Index updates",
+  organize: "Setup", setup: "Players", courses: "Courses", games: "Money", pairings: "Groups",
+  tripinfo: "Trip info", buyins: "Buy-ins", indexreq: "Index updates", advanced: "Advanced",
 };
 
 /** Can this viewer see a screen in the menus? Organizer tools need unlocking. */
@@ -79,7 +83,13 @@ export function moreMenu({ organizerTools = false } = {}) {
  * Where "Unlock organizer tools" goes. Opening an organizer screen while locked
  * shows the sign-in (or PIN) screen, so this is the existing unlock flow.
  */
-export const UNLOCK_SCREEN = "setup";
+export const UNLOCK_SCREEN = "organize";
+
+/** Where "‹ Back" goes from a screen under More, or null for one with no way back to show. */
+export function backTo(screen) {
+  if (SETUP_SCREENS.includes(screen)) return "organize";
+  return sectionOf(screen) === "more" && screen !== "more" ? "more" : null;
+}
 
 /**
  * Screens that fill the whole phone: no top bar, no bottom bar. Only Scoring

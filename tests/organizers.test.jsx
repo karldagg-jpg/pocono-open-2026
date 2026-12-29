@@ -99,7 +99,7 @@ describe("organizer-only controls", () => {
 
   it("lets the organizer pick who holds the money", () => {
     const t = text(<GamesScreen event={bankWeekend()} library={LIB} saveEvent={noop} />);
-    expect(t).toMatch(/Who's holding the money\?/);
+    expect(t).toMatch(/Who holds it\?/);
     expect(renderToStaticMarkup(<GamesScreen event={bankWeekend()} library={LIB} saveEvent={noop} />))
       .toMatch(new RegExp(`<option value="${bankWeekend().banker}" selected="">Karl</option>`));
   });
@@ -116,11 +116,11 @@ describe("App wiring", () => {
   const APP = fs.readFileSync(path.join(process.cwd(), "src/App.jsx"), "utf8");
   it("puts only the setup screens behind organizer sign-in — never Scoring", () => {
     expect(APP).toMatch(/needsOrganizer = gated && !organizer && \(ORGANIZER_SCREENS\.includes\(screen\)/);
-    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]);
+    expect(ORGANIZER_SCREENS).toEqual(["organize", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq", "advanced"]);
     expect(ORGANIZER_SCREENS).not.toContain("scoring");
   });
 
   it("keeps the PIN only while nobody can sign in as an organizer", () => {
-    expect(APP).toMatch(/needsPin = !gated && eventPin/);
+    expect(APP).toMatch(/needsPin = !gated && pinNeeded\(event, pins, screen, READ_ONLY_SCREENS\)/);
   });
 });

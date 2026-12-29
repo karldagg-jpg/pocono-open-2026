@@ -96,14 +96,15 @@ describe("BuyInScreen", () => {
   it("shows the total and who owes", () => {
     const t = text(<BuyInScreen event={paidBy(P[0].id)} saveEvent={noop} canManage />);
     expect(t).toContain(`$100 of $${(buyInStatus(EV).expected).toLocaleString()}`);
-    expect(t).toContain("Still owes:");
+    expect(t).toContain("Still to come from");
+    expect(t).not.toMatch(/owe/i);
     expect(t).toContain(P[1].name);
     expect(t).toContain("Paid · Cash");
   });
   it("has no payment links or Venmo buttons", () => {
     const out = renderToStaticMarkup(<BuyInScreen event={EV} saveEvent={noop} canManage />);
     expect(out).not.toMatch(/<a\s/);
-    expect(out).not.toMatch(/venmo:\/\/|venmo\.com/i);
+    expect(out).not.toMatch(/venmo/i);
   });
   it("is read-only when archived or for a golfer", () => {
     for (const props of [{ canManage: true, archived: true }, { canManage: false }]) {

@@ -1,5 +1,6 @@
 import { playersAtRound } from "./handicapLock.js";
 import { roundIds, roundCount } from "./rounds.js";
+import { balancedGroupSizes } from "./pairings.js";
 
 // ── Handicap ──────────────────────────────────────────────────────────────────
 export function courseHandicap(index, slope, rating, totalPar) {
@@ -375,18 +376,22 @@ export function calcWinnings(event) {
   return winnings;
 }
 
-// ── Auto-pairings for round 3 ─────────────────────────────────────────────────
+// ── Final-round groups, by the standings ─────────────────────────────────────
+// Leaders together in the first group, any size of field. Someone who has
+// played fewer rounds comes after those who've played more — one good round
+// isn't ahead of two — and anyone without a full round goes in at the end.
+// Null until somebody has a full round, because there are no standings yet.
 export function autoPairRound3(event) {
   const board = calcLeaderboard(event);
-  const sorted = board
-    .filter(r => r.roundsPlayed >= 1)
-    .sort((a, b) => {
-      if (a.total === null) return 1;
-      if (b.total === null) return -1;
-      return a.total - b.total;
-    });
+  if (!board.some(r => r.roundsPlayed >= 1)) return null;
+  const order = [...board]
+    .sort((a, b) => b.roundsPlayed - a.roundsPlayed || (a.total ?? 0) - (b.total ?? 0))
+    .map(r => r.player.id);
 
-  const groups = { 0: [], 1: [], 2: [] };
-  sorted.forEach((r, i) => groups[Math.floor(i / 4)].push(r.player.id));
-  return groups;
+  let at = 0;
+  return Object.fromEntries(balancedGroupSizes(order.length).map((size, i) => {
+    const group = order.slice(at, at + size);
+    at += size;
+    return [i, group];
+  }));
 }

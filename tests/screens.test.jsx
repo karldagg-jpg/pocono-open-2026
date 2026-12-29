@@ -39,10 +39,12 @@ const SCREENS = {
   ScoringScreen: (event) => ({ event, library: LIB, saveEvent: noop }),
   ScattsScreen: (event) => ({ event, library: LIB }),
   WinningsScreen: (event) => ({ event, library: LIB }),
-  GamesScreen: (event) => ({ event, library: LIB, saveEvent: noop }),
-  PairingsScreen: (event) => ({ event, saveEvent: noop }),
+  GamesScreen: (event) => ({ event, library: LIB, saveEvent: noop, onGo: noop }),
+  OrganizeScreen: (event) => ({ event, library: LIB, onGo: noop }),
+  AdvancedScreen: (event) => ({ event, onGo: noop, changePin: noop }),
+  PairingsScreen: (event) => ({ event, library: LIB, saveEvent: noop }),
   CourseScreen: (event) => ({ event, library: LIB, saveEvent: noop, weekendIndex: archive.index, weekendId: "pocono-2026" }),
-  SetupScreen: (event) => ({ event, library: LIB, saveEvent: noop, authed: true, setAdminPin: noop }),
+  SetupScreen: (event) => ({ event, saveEvent: noop }),
   ReplayScreen: (event) => ({ event, library: LIB }),
   ThursdayScreen: (event) => ({ event, saveEvent: noop }),
   RecordScreen: (event) => ({ event, library: LIB, weekendIndex: archive.index, weekendId: "pocono-2026" }),
@@ -66,7 +68,7 @@ describe("a four-round weekend shows its fourth round", () => {
     const C = (await import(`../src/components/${screen}.jsx`)).default;
     return renderToStaticMarkup(React.createElement(C, SCREENS[screen](four))).replace(/<[^>]+>/g, " ");
   };
-  for (const screen of ["ScoringScreen", "ScattsScreen", "PairingsScreen", "ReplayScreen", "GamesScreen"]) {
+  for (const screen of ["ScoringScreen", "ScattsScreen", "PairingsScreen", "ReplayScreen", "GamesScreen", "OrganizeScreen"]) {
     it(`on ${screen}`, async () => {
       expect(await text(screen)).toMatch(/Round 4/);
     });

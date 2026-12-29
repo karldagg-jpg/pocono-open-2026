@@ -90,9 +90,14 @@ describe("signing the card on Scoring", () => {
 
 describe("the Players tab", () => {
   it("asks only for a name and an index — no payment usernames", () => {
-    const html = renderToStaticMarkup(<SetupScreen event={liveWeekend()} library={LIB} saveEvent={noop} authed setAdminPin={noop} />);
+    const html = renderToStaticMarkup(<SetupScreen event={liveWeekend()} saveEvent={noop} />);
     expect(html).not.toMatch(/venmo/i);
-    expect(html).toMatch(/placeholder="Player name"/);
+    expect(html).toMatch(/Add a player/);
+    // An empty weekend opens straight on the two boxes.
+    const empty = renderToStaticMarkup(<SetupScreen event={{ players: [] }} saveEvent={noop} />);
+    expect(empty.match(/<input/g)).toHaveLength(2);
+    expect(empty).toMatch(/placeholder="Player name"/);
+    expect(empty).toMatch(/placeholder="Index"/);
   });
 });
 

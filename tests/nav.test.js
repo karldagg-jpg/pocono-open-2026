@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { SECTIONS, ORGANIZER_SCREENS, moreMenu, sectionTabs, sectionHome } from "../src/lib/navigation.js";
+import { SECTIONS, ORGANIZER_SCREENS, SETUP_SCREENS, moreMenu, sectionTabs, sectionHome } from "../src/lib/navigation.js";
 
 // Live and Casual were built, routed, deployed — and unreachable, because they
 // were never added to the nav lists. Nothing failed: the build was clean, the
@@ -22,11 +22,13 @@ const screens = (() => {
 const inSections = SECTIONS.flatMap((s) => s.screens);
 
 // What an organizer can tap to: the bottom bar, the tabs in each section, and
-// every row of the More menu.
+// every row of the More menu — whose Setup row leads to the setup screens
+// (tests/organizeScreen.test.jsx follows those links).
 const reachable = new Set([
   ...SECTIONS.map((s) => sectionHome(s.id)),
   ...SECTIONS.flatMap((s) => sectionTabs(s.id)),
   ...moreMenu({ organizerTools: true }).flatMap((g) => g.screens),
+  ...SETUP_SCREENS,
 ]);
 
 describe("every screen can actually be opened", () => {
@@ -72,6 +74,6 @@ describe("the layout", () => {
   });
 
   it("keeps the getting-ready screens together behind organizer sign-in", () => {
-    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq"]);
+    expect(ORGANIZER_SCREENS).toEqual(["organize", "setup", "courses", "games", "pairings", "tripinfo", "buyins", "indexreq", "advanced"]);
   });
 });

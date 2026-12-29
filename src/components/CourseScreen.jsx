@@ -1,8 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
 import { CARD, CARD2, CREAM, G, GO, GOLD, M, R, FD, FB } from "../constants/theme";
-import { saveLibrary, saveLibraryCourse, deleteLibraryCourse, fetchWeekends } from "../firebase/client";
+import { saveLibraryCourse, deleteLibraryCourse, fetchWeekends } from "../firebase/client";
 import { roundIds } from "../lib/rounds";
-import { roundCourseState, snapshotCourse, roundStarted } from "../lib/courses";
+import { roundCourseState, snapshotCourse, roundStarted, freezeFields } from "../lib/courses";
+import { applyFields } from "../lib/fieldPatch";
+import { roundTitle, courseLines } from "../lib/setupPage";
+import { useSaver } from "../lib/useSaver";
+import { SetupPage, SetupCard, Locked, UndoBar } from "./setupUi";
 import {
   DEFAULT_PAR, DEFAULT_SI, parTotal, displayName, libraryEntries, groupByCourse, searchEntries,
   validateCourse, parseHoleRow, newTeesFrom, cleanEntry, courseHistory, sortEntries, weekendsRelyingOn, holeProblems,
@@ -19,25 +23,18 @@ const numbers = (c) => `Par ${parTotal(c)} · ${c.rating || "–"} / ${c.slope |
 // `library` is the shared catalog (live from App). Once a round has started the
 // weekend plays its own copy of the course, so edits here only reach rounds
 // that haven't teed off — each round card says which it is.
-export default function CourseScreen({ event, saveEvent, library = {}, weekendIndex = {}, weekendId = null }) {
+//
+// Opened from a day on the Setup page (`round`), it shows just that day's
+// choice: the course, then its tees.
+export default function CourseScreen({ event, saveEvent, library = {}, weekendIndex = {}, weekendId = null, round = null, archived = false }) {
+  const saver = useSaver(event, saveEvent, { locked: archived });
   const rounds = event.rounds || {};
   const ids = roundIds(event);
 
-  const [openRound, setOpenRound] = useState(null);   // round whose picker is open
+  const [openRound, setOpenRound] = useState(ids.includes(Number(round)) ? Number(round) : null);   // the day being chosen for
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null);       // { id | "__new__", draft, assignTo }
   const [others, setOthers] = useState([]);           // other weekends, for history
-
-  // One-time migration: an old weekend with courses embedded and an empty
-  // library seeds the library from them.
-  useEffect(() => {
-    const legacy = event.courses || {};
-    if (Object.keys(library).length === 0 && Object.keys(legacy).length > 0) {
-      const seeded = {};
-      for (const [id, c] of Object.entries(legacy)) if (c?.name || c?.par) seeded[id] = c;
-      if (Object.keys(seeded).length) saveLibrary(seeded);
-    }
-  }, [library, event.courses]);
 
   // Every other weekend, read once, so each course can say where we played it.
   const otherKey = Object.keys(weekendIndex).filter((id) => id !== weekendId).join();
@@ -63,15 +60,21 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
   // ── Assigning ─────────────────────────────────────────────────────────────
   // Only the one round's courseId is written, never the whole set of rounds —
   // writing every round back is how another group's scores get overwritten.
-  function assign(r, courseId) {
+  // `added` is a course made a moment ago that may not be in `library` yet.
+  function assign(r, courseId, added = null) {
     const cur = rounds[r]?.courseId ?? null;
-    if (String(cur) === String(courseId)) { setOpenRound(null); return; }
-    if (roundStarted(event, r) && !window.confirm(
-      `Round ${r} already has scores. Changing its course re-scores everything entered so far. Change it?`,
-    )) return;
-    const next = { ...event, rounds: { ...rounds, [r]: { ...(rounds[r] || {}), courseId: courseId ?? null } } };
-    saveEvent(next, { [`rounds.${r}.courseId`]: courseId ?? null });
-    setOpenRound(null);
+    if (String(cur) === String(courseId)) return;
+    const day = roundTitle(event, r);
+    if (roundStarted(event, r) && !window.confirm(courseId == null
+      ? `${day} already has scores. They stay, but they won't count without a course. Take the course off?`
+      : `${day} already has scores. They stay, but they'll be scored on the new course. Change it?`)) return;
+    const lib = added ? { ...library, [courseId]: added } : library;
+    const { name, detail } = courseLines(lib[courseId]);
+    saver.save((e) => {
+      const f = { [`rounds.${r}.courseId`]: courseId ?? null };
+      // A round under way plays the weekend's own copy, so take one now.
+      return roundStarted(e, r) ? { ...f, ...freezeFields(applyFields(e, f), lib, r) } : f;
+    }, courseId == null ? `${day} has no course` : `${day}: ${[name, detail].filter(Boolean).join(", ")}`);
     setQuery("");
   }
 
@@ -81,8 +84,7 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
       ? `Use the library's version for this weekend? Round ${startedRounds.join(", ")} already has scores, and the new par, stroke index, slope or rating will re-score it.`
       : "Use the library's version for this weekend?";
     if (!window.confirm(msg)) return;
-    const copy = snapshotCourse(library[courseId]);
-    saveEvent({ ...event, courses: { ...(event.courses || {}), [courseId]: copy } }, { [`courses.${courseId}`]: copy });
+    saver.save({ [`courses.${courseId}`]: snapshotCourse(library[courseId]) }, "Now on the library's version");
   }
 
   // ── Library edits ─────────────────────────────────────────────────────────
@@ -106,7 +108,7 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
     const assignTo = editing.assignTo;
     setEditing(null);
     await saveLibraryCourse(id, clean);
-    if (assignTo != null) assign(assignTo, id);
+    if (assignTo != null) assign(assignTo, id, clean);
   }
   async function remove(entry) {
     const here = Object.entries(rounds).filter(([, r]) => String(r?.courseId) === String(entry.id)).map(([r]) => Number(r));
@@ -117,10 +119,9 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
     if (!window.confirm(lines.join("\n\n"))) return;
     await deleteLibraryCourse(entry.id);
     if (here.length && !event.courses?.[entry.id]) {
-      const patch = {};
-      const nextRounds = { ...rounds };
-      for (const r of here) { patch[`rounds.${r}.courseId`] = null; nextRounds[r] = { ...nextRounds[r], courseId: null }; }
-      saveEvent({ ...event, rounds: nextRounds }, patch);
+      // Not undoable: the course it would go back to is gone.
+      const patch = Object.fromEntries(here.map((r) => [`rounds.${r}.courseId`, null]));
+      saveEvent(applyFields(event, patch), patch);
     }
   }
 
@@ -140,11 +141,19 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
     );
   }
 
-  const filtered = searchEntries(entries, query);
   const groups = groupByCourse(entries);
+
+  if (openRound != null) {
+    return (
+      <RoundCourse key={openRound} event={event} library={library} roundId={openRound} saver={saver} archived={archived}
+        entries={entries} query={query} setQuery={setQuery}
+        onPick={(id) => assign(openRound, id)} onNew={() => startNew(openRound)} onLibrary={() => { setOpenRound(null); setQuery(""); }} />
+    );
+  }
 
   return (
     <Shell>
+      <Locked off={archived}>
       <div style={{ fontFamily: FD, fontSize: "28px", fontWeight: 600, color: CREAM, marginBottom: "4px" }}>Courses</div>
       <div style={{ color: M, fontSize: "14px", marginBottom: "18px", lineHeight: 1.45 }}>
         Pick a course for each round. The library keeps every course you've played.
@@ -155,16 +164,14 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
       <div style={{ display: "grid", gap: "10px", margin: "8px 0 26px" }}>
         {ids.map((r) => {
           const st = roundCourseState(event, library, r);
-          const open = openRound === r;
           const sameCourseStarted = ids.filter((x) => String(rounds[x]?.courseId) === String(st.courseId) && roundStarted(event, x));
           return (
-            <div key={r} style={{ background: CARD, border: `1px solid ${open ? G : "#d8ddd8"}`, borderRadius: "12px", overflow: "hidden" }}>
+            <div key={r} style={{ background: CARD, border: "1px solid #d8ddd8", borderRadius: "12px", overflow: "hidden" }}>
               <button
-                onClick={() => { setOpenRound(open ? null : r); setQuery(""); }}
-                aria-expanded={open}
+                onClick={() => { setOpenRound(r); setQuery(""); }}
                 style={{ width: "100%", textAlign: "left", background: "transparent", border: "none", padding: "13px 14px", cursor: "pointer", fontFamily: FB, display: "flex", gap: "12px", alignItems: "center" }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "12px", fontWeight: 700, color: M, letterSpacing: ".06em", textTransform: "uppercase" }}>Round {r}</div>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: M, letterSpacing: ".06em", textTransform: "uppercase" }}>{roundTitle(event, r)}</div>
                   <div style={{ fontSize: "16px", fontWeight: 600, color: st.course ? CREAM : M, marginTop: "2px" }}>
                     {st.course ? displayName(st.course) : "Choose a course"}
                   </div>
@@ -177,42 +184,6 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
                 <div style={{ padding: "0 14px 12px", fontSize: "13px", color: M, lineHeight: 1.45 }}>
                   The library's version has changed since this weekend started.{" "}
                   <button onClick={() => adoptLibraryVersion(st.courseId, sameCourseStarted)} style={linkBtn}>Use the new version</button>
-                </div>
-              )}
-
-              {open && (
-                <div style={{ borderTop: "1px solid #e3e7e3", padding: "12px 14px 14px", background: CARD2 }}>
-                  {entries.length > 5 && (
-                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search courses"
-                      aria-label="Search courses" style={{ ...inputStyle, marginBottom: "10px" }} />
-                  )}
-                  <div style={{ display: "grid", gap: "6px" }}>
-                    {groupByCourse(filtered).map((g) => (
-                      <div key={g.key} style={{ display: "grid", gap: "6px" }}>
-                        {g.entries.length > 1 && <div style={{ fontSize: "12px", fontWeight: 700, color: M, marginTop: "4px" }}>{g.course}</div>}
-                        {g.entries.map((e) => {
-                          const chosen = String(e.id) === String(st.courseId);
-                          return (
-                            <button key={e.id} onClick={() => assign(r, e.id)}
-                              style={{ ...pickRow, borderColor: chosen ? G : "#d8ddd8", background: chosen ? "#e8f4ed" : "#fff" }}>
-                              <span style={{ flex: 1, minWidth: 0 }}>
-                                <span style={{ display: "block", fontSize: "14px", fontWeight: 600, color: CREAM }}>
-                                  {g.entries.length > 1 ? (e.tees || displayName(e)) : displayName(e)}
-                                </span>
-                                <span style={{ display: "block", fontSize: "12px", color: M, fontVariantNumeric: "tabular-nums" }}>{numbers(e)}</span>
-                              </span>
-                              {chosen && <span style={{ fontSize: "12px", fontWeight: 700, color: G }}>Chosen</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ))}
-                    {!filtered.length && <div style={{ fontSize: "13px", color: M, padding: "6px 0" }}>No course matches “{query}”.</div>}
-                  </div>
-                  <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-                    <button onClick={() => startNew(r)} style={primaryBtn}>+ New course</button>
-                    {st.courseId != null && <button onClick={() => assign(r, null)} style={ghostBtn}>Clear round {r}</button>}
-                  </div>
                 </div>
               )}
             </div>
@@ -272,12 +243,75 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
           );
         })}
       </div>
+      </Locked>
+      <UndoBar saver={saver} />
     </Shell>
   );
 }
 
+const teeLine = (c) => [
+  yardsTotal(c) ? `${yardsTotal(c).toLocaleString("en-US")} yards` : null,
+  c.rating ? `Rating ${c.rating}` : null, c.slope ? `Slope ${c.slope}` : null,
+].filter(Boolean).join(" · ") || "No yards or rating yet";
+
+// One day's course: tap a course to see its tees, tap the tees to use them.
+function RoundCourse({ event, library, roundId, saver, archived, entries, query, setQuery, onPick, onNew, onLibrary }) {
+  const st = roundCourseState(event, library, roundId);
+  // The list puts this weekend's courses first. Keep it as it was on opening, so
+  // it doesn't jump about under your thumb when you pick one.
+  const [order] = useState(() => new Map(entries.map((e, i) => [e.id, i])));
+  const steady = [...entries].sort((a, b) => (order.get(a.id) ?? 1e6) - (order.get(b.id) ?? 1e6));
+  const groups = groupByCourse(searchEntries(steady, query));
+  const chosen = groupByCourse(entries).find((g) => g.entries.some((e) => String(e.id) === String(st.courseId)));
+  const [open, setOpen] = useState(chosen?.key ?? null);
+  const day = roundTitle(event, roundId);
+  const { name, detail } = courseLines(st.course);
+
+  return (
+    <SetupPage title={`${day}'s course`} sub={st.course ? [name, detail].filter(Boolean).join(" · ") : "Pick a course, then the tees"} saver={saver}>
+      <Locked off={archived}>
+        {st.started && <div style={{ ...note, color: CREAM, background: "rgba(138,106,0,.09)", marginTop: "10px" }}>{day} already has scores. They stay if you change the course, and are scored on the new one.</div>}
+        {entries.length > 5 && (
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search courses" aria-label="Search courses" style={{ ...inputStyle, fontSize: "16px", marginTop: "12px" }} />
+        )}
+        {groups.map((g) => {
+          const shown = open === g.key || !!query.trim();
+          return (
+            <SetupCard key={g.key} style={{ padding: 0 }}>
+              <button type="button" aria-expanded={shown} onClick={() => setOpen(open === g.key ? null : g.key)}
+                style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%", minHeight: "52px", padding: "8px 14px", border: "none", background: "transparent", fontFamily: FB, textAlign: "left", cursor: "pointer" }}>
+                <span style={{ flex: 1, minWidth: 0, fontSize: "16px", fontWeight: 600, color: CREAM, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.course}</span>
+                <span style={{ fontSize: "13px", color: M, whiteSpace: "nowrap" }}>{g.entries.length} tee{g.entries.length === 1 ? "" : "s"} {shown ? "⌃" : "⌄"}</span>
+              </button>
+              {shown && g.entries.map((e) => {
+                const on = String(e.id) === String(st.courseId);
+                return (
+                  <button key={e.id} type="button" aria-pressed={on} onClick={() => onPick(e.id)}
+                    style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%", minHeight: "56px", padding: "8px 14px", border: "none", borderTop: "1px solid #e3e8e1", background: on ? "#e8f4ed" : "#fff", fontFamily: FB, textAlign: "left", cursor: "pointer" }}>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: "15px", fontWeight: 600, color: CREAM }}>{e.tees || "Its only tees"}</span>
+                      <span style={{ display: "block", fontSize: "13px", color: M, fontVariantNumeric: "tabular-nums" }}>{teeLine(e)}</span>
+                    </span>
+                    {on && <span aria-hidden="true" style={{ color: G, fontWeight: 800, fontSize: "17px" }}>✓</span>}
+                  </button>
+                );
+              })}
+            </SetupCard>
+          );
+        })}
+        {!groups.length && <div style={{ fontSize: "14px", color: M, padding: "14px 2px 4px" }}>{query ? `No course matches “${query}”.` : "No courses yet. Add the first one."}</div>}
+        <div style={{ display: "flex", gap: "8px", marginTop: "14px", flexWrap: "wrap" }}>
+          <button type="button" onClick={onNew} style={{ ...ghostBtn, minHeight: "44px" }}>+ New course</button>
+          {st.courseId != null && <button type="button" onClick={() => onPick(null)} style={{ ...ghostBtn, minHeight: "44px" }}>No course yet</button>}
+        </div>
+      </Locked>
+      <button type="button" onClick={onLibrary} style={{ ...linkBtn, minHeight: "44px", fontSize: "15px", textDecoration: "none", marginTop: "4px" }}>Edit courses and tees ›</button>
+    </SetupPage>
+  );
+}
+
 function Shell({ children }) {
-  return <div style={{ maxWidth: "640px", margin: "0 auto", padding: "22px 16px 40px" }}>{children}</div>;
+  return <div style={{ maxWidth: "640px", margin: "0 auto", padding: "14px 14px 84px" }}>{children}</div>;
 }
 
 function StatePill({ state }) {
@@ -451,10 +485,6 @@ const holeInput = {
   width: "100%", padding: "8px 0", textAlign: "center", borderRadius: "7px", border: "1px solid #c8d0c8",
   background: "#fff", color: CREAM, fontSize: "15px", fontFamily: FB, outline: "none", boxSizing: "border-box",
   fontVariantNumeric: "tabular-nums",
-};
-const pickRow = {
-  width: "100%", display: "flex", alignItems: "center", gap: "10px", textAlign: "left", padding: "10px 12px",
-  border: "1px solid #d8ddd8", borderRadius: "9px", cursor: "pointer", fontFamily: FB, minHeight: "48px",
 };
 const primaryBtn = {
   padding: "11px 16px", borderRadius: "9px", border: "none", background: G, color: "#fff",

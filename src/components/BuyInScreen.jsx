@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { CREAM, G, GO, M, R, FB } from "../constants/theme";
-import { buyInStatus, markPaidFields, unmarkPaidFields, PAY_METHODS, PAY_LABELS } from "../lib/buyIn";
-import { applyFields } from "../lib/fieldPatch";
+import { CREAM, G, M, FB } from "../constants/theme";
+import { buyInStatus, markPaidFields, unmarkPaidFields, PAY_CHOICES, PAY_LABELS } from "../lib/buyIn";
+import { useSaver } from "../lib/useSaver";
 import { Screen, Card, Note } from "./organizerUi";
+import { UndoBar } from "./setupUi";
 import { readOnlyReason } from "./organizerStyles";
 
 const money = (n) => `$${Number(n || 0).toLocaleString()}`;
@@ -11,23 +12,19 @@ const money = (n) => `$${Number(n || 0).toLocaleString()}`;
 // move money. Each tap saves just that player's line.
 export default function BuyInScreen({ event, saveEvent, canManage = false, archived = false }) {
   const [how, setHow] = useState("cash");
-  const [error, setError] = useState("");
   const s = buyInStatus(event);
   const locked = readOnlyReason({ canManage, archived });
 
-  async function toggle(row) {
-    if (locked || !row.inPot) return;
-    setError("");
-    const fields = row.paid ? unmarkPaidFields(row.player.id) : markPaidFields(row.player.id, { how });
-    try {
-      await saveEvent(applyFields(event, fields), fields);
-    } catch {
-      setError("Couldn't save. Check your signal and try again.");
-    }
+  const saver = useSaver(event, saveEvent, { locked: !!locked });
+
+  function toggle(row) {
+    if (!row.inPot) return;
+    saver.save(row.paid ? unmarkPaidFields(row.player.id) : markPaidFields(row.player.id, { how }),
+      `${row.player.name} ${row.paid ? "not paid yet" : "paid"}`);
   }
 
   return (
-    <Screen title="Buy-ins" sub={s.amount ? `${money(s.amount)} a player. Tap a name when they've paid.` : "Set the weekend buy-in on the Games screen first."}>
+    <Screen title="Buy-ins" sub={s.amount ? `${money(s.amount)} a player. Tap a name when they've paid.` : "Set the buy-in on the Money page first."}>
       {locked && <Note>{locked}</Note>}
 
       <Card>
@@ -43,7 +40,7 @@ export default function BuyInScreen({ event, saveEvent, canManage = false, archi
         </div>
         {s.owed.length > 0 && (
           <div style={{ marginTop: "10px", fontSize: "13.5px", color: CREAM, lineHeight: 1.5 }}>
-            <span style={{ color: R, fontWeight: 700 }}>Still owes:</span> {s.owed.map((p) => p.name).join(", ")}
+            <span style={{ color: M }}>Still to come from</span> {s.owed.map((p) => p.name).join(", ")}
           </div>
         )}
       </Card>
@@ -51,7 +48,7 @@ export default function BuyInScreen({ event, saveEvent, canManage = false, archi
       {!locked && (
         <div style={{ display: "flex", gap: "6px", alignItems: "center", marginBottom: "12px", flexWrap: "wrap" }} role="radiogroup" aria-label="How they paid">
           <span style={{ fontSize: "12px", color: M, marginRight: "4px" }}>Paid by</span>
-          {PAY_METHODS.map((m) => (
+          {PAY_CHOICES.map((m) => (
             <button key={m} role="radio" aria-checked={how === m} onClick={() => setHow(m)}
               style={{ padding: "5px 11px", borderRadius: "999px", border: `1px solid ${how === m ? G : "#c8d0c8"}`, background: how === m ? G + "18" : "#fff", color: how === m ? G : M, fontFamily: FB, fontSize: "12.5px", fontWeight: how === m ? 700 : 500, cursor: "pointer" }}>
               {PAY_LABELS[m]}
@@ -84,7 +81,7 @@ export default function BuyInScreen({ event, saveEvent, canManage = false, archi
                 {!r.inPot ? "Not in the games — no buy-in" : r.paid ? `Paid${r.how ? ` · ${PAY_LABELS[r.how]}` : ""}${r.at ? ` · ${new Date(r.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}` : "Not paid yet"}
               </span>
             </span>
-            {r.inPot && <span style={{ fontWeight: 800, fontSize: "15px", color: r.paid ? G : GO, fontVariantNumeric: "tabular-nums" }}>{money(s.amount)}</span>}
+            {r.inPot && <span style={{ fontWeight: 800, fontSize: "15px", color: r.paid ? G : M, fontVariantNumeric: "tabular-nums" }}>{money(s.amount)}</span>}
           </button>
         ))}
         {!s.rows.length && <div style={{ color: M, fontSize: "14px" }}>No players yet.</div>}
@@ -95,7 +92,7 @@ export default function BuyInScreen({ event, saveEvent, canManage = false, archi
           {s.strays.length} payment{s.strays.length === 1 ? "" : "s"} recorded for players no longer on the weekend — not counted above.
         </div>
       )}
-      {error && <div role="alert" style={{ color: R, fontSize: "13px", marginTop: "12px" }}>{error}</div>}
+      <UndoBar saver={saver} />
     </Screen>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { G, GO, M, CREAM, GOLD, FB, FD } from "../constants/theme";
-import { SECTIONS, LABELS, sectionOf, sectionTabs, sectionHome, moreMenu } from "../lib/navigation";
+import { SECTIONS, LABELS, sectionOf, sectionTabs, sectionHome, moreMenu, backTo, ORGANIZER_SCREENS } from "../lib/navigation";
 
 const S = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" };
 const ICONS = {
@@ -150,7 +150,7 @@ export function MoreMenu({
       }))}
       {groups.map((g) => {
         if (g.locked) {
-          return group(g.title, [row("unlock", "Unlock organizer tools", onUnlock, { sub: "Players, courses, games, pairings", tone: G })]);
+          return group(g.title, [row("unlock", "Unlock organizer tools", onUnlock, { sub: "Players, courses, groups, money", tone: G })]);
         }
         const rows = g.screens.map((sc) => row(sc, LABELS[sc], () => onGo(sc)));
         if (g.id === "organizer" && canManage) {
@@ -166,11 +166,14 @@ export function MoreMenu({
   );
 }
 
-// "‹ More" above a screen that lives in the More menu.
-export function BackToMore({ onGo }) {
+// "‹ More" above a screen that lives in the More menu, or "‹ Setup" above one
+// that's opened from the Setup page.
+export function BackLink({ screen, onGo }) {
+  const to = backTo(screen);
+  if (!to) return null;
   return (
-    <div style={{ maxWidth: "900px", margin: "0 auto", padding: "10px 14px 0" }}>
-      <button onClick={() => onGo("more")} style={{ border: "none", background: "transparent", padding: "6px 0", color: G, fontFamily: FB, fontSize: "15px", fontWeight: 600, cursor: "pointer" }}>‹ More</button>
+    <div style={{ maxWidth: ORGANIZER_SCREENS.includes(screen) ? "600px" : "900px", margin: "0 auto", padding: "10px 14px 0" }}>
+      <button onClick={() => onGo(to)} style={{ border: "none", background: "transparent", padding: "10px 12px 10px 0", margin: "-4px 0 -10px", color: G, fontFamily: FB, fontSize: "15px", fontWeight: 600, cursor: "pointer" }}>‹ {LABELS[to]}</button>
     </div>
   );
 }

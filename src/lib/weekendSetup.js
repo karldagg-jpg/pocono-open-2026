@@ -42,7 +42,10 @@ export function potBalance(event) {
   const buyIn = Number(event?.weekendBuyIn ?? event?.buyIn ?? 0) || 0;
   const collected = players * buyIn;
   const pots = totalPots(event).total;
-  return { players, buyIn, collected, pots, gap: collected - pots, balanced: collected === pots };
+  // Set aside from the buy-ins on purpose, so it isn't missing from the pots.
+  const extras = Math.max(0, Number(event?.tripExtras) || 0);
+  const gap = collected - pots - extras;
+  return { players, buyIn, collected, pots, extras, gap, balanced: gap === 0 };
 }
 
 /**
@@ -142,7 +145,7 @@ export function weekendReadiness(event, courses = {}, { expectedPlayers = null, 
     items.push({
       id: "pots", level: WARN,
       label: `Pots are ${bal.gap > 0 ? "short by" : "over by"} $${Math.abs(bal.gap)}`,
-      detail: `${bal.players} × $${bal.buyIn} = $${bal.collected} collected, $${bal.pots} in the pots.`,
+      detail: `${bal.players} × $${bal.buyIn} = $${bal.collected} collected, $${bal.pots} in the pots${bal.extras ? `, $${bal.extras} in trip extras` : ""}.`,
     });
   } else {
     items.push({ id: "pots", level: OK, label: `$${bal.collected} in, $${bal.pots} in pots`, detail: "Money balances." });

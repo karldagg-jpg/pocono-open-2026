@@ -1,415 +1,251 @@
 import { useState } from "react";
-import { CARD2, CREAM, G, GO, GOLD, M, R, FD, FB } from "../constants/theme";
-
-import { roundIds, splitAcrossRounds, perRound } from "../lib/rounds";
+import { CREAM, G, GO, M, FB, FD } from "../constants/theme";
+import { roundIds } from "../lib/rounds";
 import { coursesFor } from "../lib/courses";
-import { applyFields, gamesSettingsFields } from "../lib/fieldPatch";
-import { METHODS, methodOf, useIndexFor, strokesPreview, shortCourse } from "../lib/hcpMethod";
+import { buyInStatus } from "../lib/buyIn";
+import { formatDay, isIsoDate } from "../lib/weather";
+import { roundTitle, roundShort } from "../lib/setupPage";
+import { METHODS, methodOf, strokesPreview, shortCourse } from "../lib/hcpMethod";
+import {
+  POTS, moneyPlan, gapText, dollars, parseDollars, isOn, scatsByRound, scatsFields, potFields, gameOnFields,
+  splitEvenlyFields, birdiePool, birdiePoolFields, toggleOutFields, ctpHoleFields, ctpWinnerFields, buyInOpensOn,
+} from "../lib/moneyPlan";
+import { useSaver } from "../lib/useSaver";
+import { SetupPage, SetupCard, Locked, Row, Fold, Toggle, SaveField } from "./setupUi";
+import { button, input as field } from "./organizerStyles";
 
-const GAME_KEYS = ["scatts", "lowNet", "ctp", "hio"];
-const GAME_LABELS = { scatts: "Scats / Skins", lowNet: "Low Net Tournament", ctp: "Closest to Pin", hio: "Hole in One Bonus" };
-
-export default function GamesScreen({ event, saveEvent, library }) {
-  const { players = [], games: savedGames = {} } = event;
-  const courses = coursesFor(event, library);
+// The weekend's money: what comes in, where it goes, and how the games are
+// played. Every change saves as it's made.
+export default function GamesScreen({ event, saveEvent, library, onGo = null, archived = false }) {
+  const saver = useSaver(event, saveEvent, { locked: archived });
+  const { save } = saver;
+  const players = event.players || [];
   const ids = roundIds(event);
-
-  const [weekendBuyIn, setWeekendBuyIn] = useState(event.weekendBuyIn || 0);
-  const [useIndexHcp, setUseIndexHcp]   = useState(savedGames.useIndexHcp !== false);
-  const [birdiePoolEnabled, setBirdiePoolEnabled] = useState(() => {
-    const saved = savedGames.birdiePool;
-    return saved === true || (saved && typeof saved === "object" && saved.enabled !== false);
-  });
-  const [birdiePoolRounds, setBirdiePoolRounds] = useState(() => {
-    const saved = savedGames.birdiePool;
-    if (!saved || saved === true) return perRound(ids, true);
-    return Object.fromEntries(ids.map((r) => [r, saved[r] !== false]));
-  });
-  const [birdieOptOuts, setBirdieOptOuts] = useState(() => new Set(event.birdieOptOuts || []));
-  const [games, setGames] = useState(() => {
-    const defaults = {
-      scatts: { enabled: true, potByRound: perRound(ids, 0) },
-      lowNet: { enabled: true, pot: 0, payoutPcts: [50, 30, 20] },
-      ctp: { enabled: true, pot: 0, holes: {}, results: {} },
-      hio: { enabled: true, pot: 0 },
-    };
-    const g = {};
-    GAME_KEYS.forEach((k) => { g[k] = { ...defaults[k], ...(savedGames[k] || {}) }; });
-    // Migrate legacy scatts.pot → split equally across rounds
-    if (g.scatts && !g.scatts.potByRound && g.scatts.pot) {
-      g.scatts.potByRound = splitAcrossRounds(g.scatts.pot, ids, { remainderTo: "last" });
-    } else if (g.scatts && !g.scatts.potByRound) {
-      g.scatts.potByRound = perRound(ids, 0);
-    }
-    return g;
-  });
-  // optOuts: set of player IDs not participating in games
-  const [optOuts, setOptOuts] = useState(() => new Set(event.optOuts || []));
-  const [ctpRound, setCtpRound] = useState(1);
-
-  const gamblingPlayers = players.filter((p) => !optOuts.has(p.id));
-  const numPlayers = gamblingPlayers.length;
-  const totalPot = numPlayers * (weekendBuyIn || 0);
-
-  function toggleOptOut(pid) {
-    setOptOuts((prev) => {
-      const next = new Set(prev);
-      if (next.has(pid)) next.delete(pid); else next.add(pid);
-      return next;
-    });
-  }
-  const allocated = GAME_KEYS.filter((k) => games[k]?.enabled).reduce((s, k) => {
-    if (k === "scatts") return s + Object.values(games[k].potByRound || {}).reduce((a, b) => a + (Number(b) || 0), 0);
-    return s + (Number(games[k].pot) || 0);
-  }, 0);
-  const remaining = totalPot - allocated;
-
-  function updateGame(key, field, val) {
-    setGames((g) => ({ ...g, [key]: { ...g[key], [field]: val } }));
-  }
-
-  function splitEqually() {
-    const enabled = GAME_KEYS.filter((k) => games[k]?.enabled);
-    if (!enabled.length || !totalPot) return;
-    const share = Math.floor(totalPot / enabled.length);
-    const next = { ...games };
-    enabled.forEach((k, i) => {
-      const thisShare = share + (i === 0 ? totalPot - share * enabled.length : 0);
-      if (k === "scatts") {
-        next[k] = { ...next[k], potByRound: splitAcrossRounds(thisShare, ids) };
-      } else {
-        next[k] = { ...next[k], pot: thisShare };
-      }
-    });
-    setGames(next);
-  }
-
-  function updatePayoutPct(idx, val) {
-    const pcts = [...(games.lowNet.payoutPcts || [50, 30, 20])];
-    pcts[idx] = Number(val) || 0;
-    updateGame("lowNet", "payoutPcts", pcts);
-  }
-
-  function toggleCtpHole(roundNum, holeIdx) {
-    const holes = { ...(games.ctp.holes || {}) };
-    const rh = holes[roundNum] || [];
-    holes[roundNum] = rh.includes(holeIdx) ? rh.filter((h) => h !== holeIdx) : [...rh, holeIdx];
-    updateGame("ctp", "holes", holes);
-  }
-
-  // Winners picked here are remembered as edits, so saving writes just those
-  // holes and never the results other phones recorded on the course.
-  const [ctpEdits, setCtpEdits] = useState({});
-  // One person collects the buy-ins and settles with everyone.
-  const [banker, setBanker] = useState(event.banker ?? "");
-  function setCTPWinner(roundNum, holeIdx, pid) {
-    const winner = pid === "" ? null : Number(pid);
-    const results = { ...(games.ctp.results || {}) };
-    results[roundNum] = { ...(results[roundNum] || {}), [holeIdx]: winner };
-    updateGame("ctp", "results", results);
-    setCtpEdits((e) => ({ ...e, [`${roundNum}.${holeIdx}`]: winner }));
-  }
-
-  function toggleBirdieOptOut(pid) {
-    setBirdieOptOuts((prev) => {
-      const next = new Set(prev);
-      if (next.has(pid)) next.delete(pid); else next.add(pid);
-      return next;
-    });
-  }
-
-  function save() {
-    const birdiePool = birdiePoolEnabled
-      ? { enabled: true, ...Object.fromEntries(ids.map((r) => [r, birdiePoolRounds[r] !== false])) }
-      : false;
-    const f = { ...gamesSettingsFields({ games, useIndexHcp, birdiePool, weekendBuyIn, optOuts, birdieOptOuts }, ctpEdits),
-      banker: banker === "" ? null : Number(banker) };
-    saveEvent(applyFields(event, f), f);
-    setCtpEdits({});
-  }
-
-  const pcts = games.lowNet.payoutPcts || [50, 30, 20];
-  const pctSum = pcts.reduce((a, b) => a + (Number(b) || 0), 0);
-  const ctpCourse = (() => { const r = event.rounds?.[ctpRound]; return r ? courses[r.courseId] : null; })();
-  const par3Holes = ctpCourse ? ctpCourse.par.map((p, i) => ({ idx: i, par: p })).filter((h) => h.par === 3) : [];
+  const courses = coursesFor(event, library);
+  const plan = moneyPlan(event);
+  const paid = buyInStatus(event);
+  const scats = scatsByRound(event);
+  const pool = birdiePool(event);
+  const outs = event.optOuts || [];
+  const poolOuts = event.birdieOptOuts || [];
+  const opens = buyInOpensOn(event);
+  const nameOf = (id) => players.find((p) => p.id === id)?.name;
+  const inPool = players.filter((p) => !poolOuts.includes(p.id)).length;
+  const onCount = POTS.filter((p) => isOn(event, p.id)).length;
+  const holesOn = ids.reduce((t, r) => t + (event.games?.ctp?.holes?.[r] || []).length, 0);
 
   return (
-    <div style={{ maxWidth: "560px", margin: "0 auto", padding: "22px 14px" }}>
-      <div style={{ fontFamily: FD, fontSize: "28px", fontWeight: 600, color: CREAM, marginBottom: "18px" }}>
-        Games & Pots
-      </div>
+    <SetupPage title="Money" sub={`${plan.players} player${plan.players === 1 ? "" : "s"} at ${dollars(plan.buyIn)}`} saver={saver}>
+      <section style={{ background: "#17512f", color: "#fff", borderRadius: "14px", padding: "13px 16px", marginTop: "12px" }}>
+        <div style={{ fontFamily: FD, fontSize: "42px", fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: "lining-nums tabular-nums" }}>{dollars(plan.collected)}</div>
+        <div style={{ fontSize: "15px", color: "#d5e5da" }}>{gapText(plan)}</div>
+      </section>
 
-      {/* Weekend buy-in */}
-      <div className="card2" style={{ marginBottom: "16px" }}>
-        <div className="card-header">Weekend Buy-In</div>
-        <div style={{ padding: "16px 14px", display: "flex", alignItems: "center", gap: "12px" }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: "14px", color: CREAM, fontWeight: 500 }}>Per player · entire weekend</div>
-            {numPlayers > 0 && weekendBuyIn > 0 && (
-              <div style={{ fontSize: "12px", color: M, marginTop: "2px" }}>
-                {numPlayers} players · Total pot ${totalPot.toLocaleString()}
-              </div>
-            )}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <span style={{ fontSize: "16px", color: M }}>$</span>
-            <input
-              type="number"
-              value={weekendBuyIn || ""}
-              onChange={(e) => setWeekendBuyIn(Number(e.target.value) || 0)}
-              placeholder="0"
-              min="0"
-              style={{
-                width: "100px", padding: "10px 12px", textAlign: "right",
-                borderRadius: "8px", border: `2px solid ${G}`,
-                background: "#fff", color: CREAM,
-                fontFamily: FB, fontSize: "20px", fontWeight: 700, outline: "none",
-              }}
-            />
-          </div>
-        </div>
-        {/* Who collects the buy-ins. With someone holding the money, Winnings
-            settles everyone against them instead of player to player. */}
-        <label style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "12px", fontSize: "14px", color: CREAM }}>
-          <span style={{ flex: 1 }}>Who's holding the money?</span>
-          <select value={banker === null ? "" : String(banker)} onChange={(e) => setBanker(e.target.value)} aria-label="Who's holding the money"
-            style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #c8d0c8", background: "#fff", fontFamily: FB, fontSize: "14px", color: CREAM }}>
-            <option value="">Nobody — players pay each other</option>
-            {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
-      </div>
-
-      {/* Players in */}
-      {players.length > 0 && (
-        <div className="card2" style={{ marginBottom: "16px" }}>
-          <div className="card-header" style={{ display: "flex", justifyContent: "space-between" }}>
-            <span>Players In</span>
-            <span style={{ color: M, fontWeight: 400 }}>{numPlayers} of {players.length} gambling</span>
-          </div>
-          {players.map((p) => {
-            const isIn = !optOuts.has(p.id);
-            return (
-              <div key={p.id} onClick={() => toggleOptOut(p.id)}
-                style={{ padding: "11px 14px", borderBottom: `1px solid #d0d8d0`, display: "flex", alignItems: "center", gap: "12px", cursor: "pointer" }}>
-                <input type="checkbox" checked={isIn}
-                  onClick={e => e.stopPropagation()} onChange={() => toggleOptOut(p.id)}
-                  style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: G }} />
-                <div style={{ flex: 1, fontSize: "14px", color: isIn ? CREAM : M }}>{p.name}</div>
-                {!isIn && <div style={{ fontSize: "11px", color: M, background: "#e8e8e4", padding: "2px 8px", borderRadius: "8px" }}>opt out</div>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Allocation */}
-      <div className="card2" style={{ marginBottom: "16px" }}>
-        <div className="card-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span>Allocate to Games</span>
-          <button onClick={splitEqually} className="btn-ghost" style={{ fontSize: "11px", padding: "3px 10px" }}>
-            Split equally
+      <Locked off={archived}>
+        {plan.gap > 0 && plan.collected > 0 && (
+          <button type="button" onClick={() => save((e) => ({ tripExtras: moneyPlan(e).extras + moneyPlan(e).gap }), `${dollars(plan.gap)} put in trip extras`)}
+            style={{ ...button("secondary"), color: G, width: "100%", minHeight: "46px", marginTop: "10px", fontSize: "15px" }}>
+            Put {dollars(plan.gap)} in trip extras
           </button>
-        </div>
+        )}
 
-        {GAME_KEYS.map((key) => {
-          const g = games[key];
-          if (key === "scatts") {
-            const pbr = g.potByRound || perRound(ids, 0);
-            const total = Object.values(pbr).reduce((a, b) => a + (Number(b) || 0), 0);
-            return (
-              <div key={key} style={{ padding: "12px 14px", borderBottom: `1px solid #d0d8d0` }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: g.enabled ? "10px" : 0 }}>
-                  <input type="checkbox" checked={g.enabled} onChange={(e) => updateGame(key, "enabled", e.target.checked)} style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: G }} />
-                  <div style={{ flex: 1, fontSize: "14px", color: g.enabled ? CREAM : M }}>{GAME_LABELS[key]}</div>
-                  {total > 0 && <div style={{ fontSize: "13px", color: M }}>${total.toLocaleString()}</div>}
-                </div>
-                {g.enabled && (
-                  <div style={{ paddingLeft: "28px", display: "grid", gridTemplateColumns: `repeat(${Math.min(ids.length, 3)}, 1fr)`, gap: "8px" }}>
-                    {ids.map(rNum => (
-                      <div key={rNum}>
-                        <div style={{ fontSize: "11px", color: M, marginBottom: "3px" }}>Round {rNum}</div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-                          <span style={{ fontSize: "13px", color: M }}>$</span>
-                          <input type="number" value={pbr[rNum] || ""} onChange={(e) => updateGame(key, "potByRound", { ...pbr, [rNum]: Number(e.target.value) || 0 })} min="0" placeholder="0" style={{ width: "100%", padding: "7px 8px", textAlign: "right", borderRadius: "7px", border: `1px solid #c8d0c8`, background: "#fff", color: CREAM, fontFamily: FB, fontSize: "14px", fontWeight: 600, outline: "none" }} />
-                        </div>
-                      </div>
-                    ))}
+        <SetupCard title="Coming in">
+          <MoneyRow first label="Buy-in" sub="Each player, for the weekend" value={plan.buyIn}
+            onSave={(v) => save({ weekendBuyIn: v }, `Buy-in is ${dollars(v)}`)} />
+          <label style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: "56px", borderTop: "1px solid #e3e8e1" }}>
+            <span style={{ flex: "0 0 auto", fontSize: "16px", fontWeight: 600, color: CREAM }}>Who holds it?</span>
+            <select value={event.banker == null ? "" : String(event.banker)} aria-label="Who's holding the money"
+              onChange={(e) => { const v = e.target.value === "" ? null : Number(e.target.value); save({ banker: v }, v == null ? "Nobody holds the money. Players pay each other" : `${nameOf(v)} is holding the money`); }}
+              style={{ ...field, flex: 1, minWidth: 0, width: "auto" }}>
+              <option value="">Nobody</option>
+              {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        </SetupCard>
+
+        <SetupCard title="Where it goes">
+          {isOn(event, "scatts") && (
+            <div style={{ paddingBottom: "8px" }}>
+              <Row first label="Scats" right={dollars(plan.pots.scatts)} />
+              <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(ids.length, 3)}, 1fr)`, gap: "8px" }}>
+                {ids.map((r) => (
+                  <div key={r}>
+                    <div style={{ fontSize: "13px", color: M, marginBottom: "3px" }}>{roundShort(event, r)}</div>
+                    <Dollars label={`Scats, ${roundTitle(event, r)}`} value={scats[r]} style={{ width: "100%" }}
+                      onSave={(v) => save((e) => scatsFields(e, { [r]: v }), `${roundTitle(event, r)} scats: ${dollars(v)}`)} />
                   </div>
-                )}
-              </div>
-            );
-          }
-          return (
-            <div key={key} style={{ padding: "12px 14px", borderBottom: `1px solid #d0d8d0`, display: "flex", alignItems: "center", gap: "12px" }}>
-              <input type="checkbox" checked={g.enabled} onChange={(e) => updateGame(key, "enabled", e.target.checked)} style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: G }} />
-              <div style={{ flex: 1, fontSize: "14px", color: g.enabled ? CREAM : M }}>{GAME_LABELS[key]}</div>
-              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <span style={{ fontSize: "13px", color: M }}>$</span>
-                <input type="number" value={g.pot || ""} onChange={(e) => updateGame(key, "pot", Number(e.target.value) || 0)} disabled={!g.enabled} min="0" placeholder="0" style={{ width: "80px", padding: "7px 10px", textAlign: "right", borderRadius: "7px", border: `1px solid #c8d0c8`, background: g.enabled ? "#fff" : "transparent", color: g.enabled ? CREAM : M, fontFamily: FB, fontSize: "15px", fontWeight: 600, outline: "none" }} />
-              </div>
-            </div>
-          );
-        })}
-
-        <div style={{ padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "13px" }}>
-          <span style={{ color: M }}>
-            {totalPot > 0 ? `$${totalPot.toLocaleString()} total` : "Set buy-in above"}
-          </span>
-          <span style={{ fontWeight: 700, color: remaining === 0 ? G : remaining < 0 ? R : M }}>
-            {remaining === 0 && totalPot > 0
-              ? "✓ Fully allocated"
-              : remaining > 0
-              ? `$${remaining.toLocaleString()} remaining`
-              : `$${Math.abs(remaining).toLocaleString()} over`}
-          </span>
-        </div>
-      </div>
-
-      {/* Low Net payout split */}
-      {games.lowNet.enabled && (
-        <div className="card2" style={{ marginBottom: "16px" }}>
-          <div className="card-header">Low Net Payout Split</div>
-          <div style={{ padding: "14px" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px", marginBottom: "8px" }}>
-              {["1st", "2nd", "3rd"].map((place, i) => (
-                <div key={i} style={{ textAlign: "center" }}>
-                  <div style={{ fontSize: "11px", color: M, marginBottom: "5px" }}>{place}</div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "4px" }}>
-                    <input
-                      type="number" value={pcts[i] ?? ""} min="0" max="100"
-                      onChange={(e) => updatePayoutPct(i, e.target.value)}
-                      style={{
-                        width: "58px", padding: "8px 4px", textAlign: "center",
-                        borderRadius: "7px", border: `1px solid #c8d0c8`,
-                        background: "#fff", color: CREAM,
-                        fontFamily: FB, fontSize: "16px", fontWeight: 700, outline: "none",
-                      }}
-                    />
-                    <span style={{ color: M, fontSize: "13px" }}>%</span>
-                  </div>
-                  <div style={{ fontSize: "12px", color: GO, marginTop: "4px", fontWeight: 600 }}>
-                    ${Math.round((games.lowNet.pot || 0) * (pcts[i] || 0) / 100).toLocaleString()}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div style={{ textAlign: "center", fontSize: "12px", color: pctSum === 100 ? G : R, fontWeight: 600 }}>
-              {pctSum === 100 ? "✓ 100%" : `${pctSum}% — must equal 100%`}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CTP holes */}
-      {games.ctp.enabled && (
-        <div className="card2" style={{ marginBottom: "16px" }}>
-          <div className="card-header">Closest to Pin — Holes & Winners</div>
-          <div style={{ padding: "10px 14px 4px" }}>
-            <div className="round-tabs">
-              {ids.map((r) => (
-                <button key={r} onClick={() => setCtpRound(r)}
-                  className={`round-tab${ctpRound === r ? " active" : ""}`}>
-                  Round {r}
-                </button>
-              ))}
-            </div>
-          </div>
-          {par3Holes.length === 0 ? (
-            <div style={{ padding: "14px", fontSize: "13px", color: M }}>
-              {ctpCourse ? "No par 3s on this course." : `Assign a course to Round ${ctpRound} first.`}
-            </div>
-          ) : par3Holes.map(({ idx }) => {
-            const isSelected = (games.ctp.holes?.[ctpRound] || []).includes(idx);
-            const winnerId = games.ctp.results?.[ctpRound]?.[idx];
-            return (
-              <div key={idx} style={{ padding: "10px 14px", borderBottom: `1px solid #d0d8d0`, display: "flex", alignItems: "center", gap: "12px" }}>
-                <input type="checkbox" checked={isSelected} onChange={() => toggleCtpHole(ctpRound, idx)}
-                  style={{ width: "15px", height: "15px", cursor: "pointer", accentColor: G }} />
-                <div style={{ flex: 1, fontSize: "13px", color: isSelected ? CREAM : M }}>Hole {idx + 1} · Par 3</div>
-                {isSelected && (
-                  <select value={winnerId || ""} onChange={(e) => setCTPWinner(ctpRound, idx, e.target.value)}
-                    style={{ padding: "6px 10px", borderRadius: "7px", border: `1px solid #c8d0c8`, background: "#fff", color: winnerId ? CREAM : M, fontFamily: FB, fontSize: "13px", outline: "none", cursor: "pointer" }}>
-                    <option value="">— Winner —</option>
-                    {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Handicap method */}
-      <div className="card2" style={{ marginBottom: "16px" }}>
-        <div className="card-header">Handicaps</div>
-        <HcpMethodPicker method={methodOf(useIndexHcp)} onChange={(m) => setUseIndexHcp(useIndexFor(m))}
-          players={players} rounds={ids.map((r) => ({ id: r, course: courses[event.rounds?.[r]?.courseId] || null }))} />
-      </div>
-
-      {/* Birdie Pool */}
-      <div className="card2" style={{ marginBottom: "16px" }}>
-        <div className="card-header">Birdie / Eagle / HIO Pool</div>
-        <div style={{ padding: "14px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "10px" }}>
-            <input type="checkbox" checked={birdiePoolEnabled} onChange={e => setBirdiePoolEnabled(e.target.checked)}
-              style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: G }} />
-            <div>
-              <div style={{ fontSize: "14px", color: birdiePoolEnabled ? CREAM : M, fontWeight: birdiePoolEnabled ? 600 : 400 }}>
-                Enable Birdie Pool
-              </div>
-              <div style={{ fontSize: "12px", color: M }}>
-                Player-to-player · gross scores only
-              </div>
-            </div>
-          </div>
-          {birdiePoolEnabled && (
-            <>
-              <div style={{ paddingLeft: "28px", fontSize: "12px", color: M, lineHeight: 1.6, marginBottom: "10px" }}>
-                <div>Birdie — $1 per other player</div>
-                <div>Eagle — $5 per other player</div>
-                <div>Hole in One — $10 per other player (supersedes eagle)</div>
-              </div>
-              <div style={{ paddingLeft: "28px", display: "flex", flexWrap: "wrap", gap: "8px 16px" }}>
-                {ids.map(r => (
-                  <label key={r} style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer", fontSize: "13px", color: birdiePoolRounds[r] ? CREAM : M }}>
-                    <input type="checkbox" checked={birdiePoolRounds[r] !== false}
-                      onChange={e => setBirdiePoolRounds(prev => ({ ...prev, [r]: e.target.checked }))}
-                      style={{ width: "15px", height: "15px", cursor: "pointer", accentColor: G }} />
-                    Round {r}
-                  </label>
                 ))}
               </div>
+            </div>
+          )}
+          {POTS.filter((p) => p.id !== "scatts" && isOn(event, p.id)).map((p) => (
+            <MoneyRow key={p.id} label={p.label} value={plan.pots[p.id]} onSave={(v) => save((e) => potFields(e, p.id, v), `${p.label}: ${dollars(v)}`)} />
+          ))}
+          <MoneyRow label="Trip extras" sub={plan.extras && plan.players ? `About ${dollars(plan.extras / plan.players)} a player` : "Part of the buy-in, not a pot"} value={plan.extras}
+            onSave={(v) => save({ tripExtras: v }, `Trip extras: ${dollars(v)}`)} />
+        </SetupCard>
+      </Locked>
+
+      <SetupCard title="What players see">
+        <Row first label="Pots" right={dollars(plan.pots.total)} />
+        {plan.extras > 0 && <Row label="Trip extras" right={dollars(plan.extras)} />}
+        <Locked off={archived}>
+          <div style={{ borderTop: "1px solid #e3e8e1", padding: "9px 0 6px", display: "flex", alignItems: "center", gap: "10px" }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: "16px", fontWeight: 600, color: CREAM }}>Buy-in appears</span>
+              <span style={{ display: "block", fontSize: "13px", color: M }}>
+                {opens ? `${formatDay(opens)}${event.buyInOpens ? "" : ", two weeks before"}` : "Now, until there's a first-round date"}
+              </span>
+            </span>
+            <SaveField type="date" label="Day players first see the buy-in" value={opens} style={{ width: "158px" }}
+              parse={(v) => (!v ? { ok: true, value: null } : isIsoDate(v) ? { ok: true, value: v } : { ok: false, error: "That isn't a real date." })}
+              onSave={(v) => save({ buyInOpens: v }, v ? `Players see the buy-in from ${formatDay(v)}` : "Players see the buy-in two weeks before")} />
+          </div>
+        </Locked>
+        {onGo && <Row label="Who has paid" right={`${paid.paidCount} of ${paid.potCount} ›`} onClick={() => onGo("buyins")} />}
+      </SetupCard>
+
+      <Locked off={archived}>
+        <Fold title="Handicaps" sub={METHODS.find((m) => m.id === methodOf(event.games?.useIndexHcp))?.label}>
+          <HcpMethodPicker method={methodOf(event.games?.useIndexHcp)} players={players}
+            onChange={(m) => save({ "games.useIndexHcp": m !== "course" }, `Playing off ${m === "course" ? "course handicap" : "handicap index"}`)}
+            rounds={ids.map((r) => ({ id: r, course: courses[event.rounds?.[r]?.courseId] || null }))} />
+        </Fold>
+
+        <Fold title="Games" sub={`${onCount} of ${POTS.length} on`}>
+          {POTS.map((p, i) => (
+            <Toggle key={p.id} first={i === 0} label={p.label} on={isOn(event, p.id)}
+              onChange={() => { const on = !isOn(event, p.id); save((e) => gameOnFields(e, p.id, on), `${p.label} ${on ? "on" : "off"}${!on && plan.pots[p.id] ? `. Its ${dollars(plan.pots[p.id])} has no place now` : ""}`); }} />
+          ))}
+          <button type="button" onClick={() => save(splitEvenlyFields, "Pots split evenly")} disabled={!onCount || plan.collected - plan.extras <= 0}
+            style={{ ...button("secondary", !onCount || plan.collected - plan.extras <= 0), marginTop: "8px" }}>Split the pots evenly</button>
+        </Fold>
+
+        {isOn(event, "lowNet") && (
+          <Fold title="Low net split" sub={(event.games?.lowNet?.payoutPcts || [50, 30, 20]).map((n) => `${n}%`).join(" / ")}>
+            <PayoutSplit key={JSON.stringify(event.games?.lowNet?.payoutPcts || null)} pcts={event.games?.lowNet?.payoutPcts || [50, 30, 20]} pot={plan.pots.lowNet}
+              onSave={(v) => save({ "games.lowNet.payoutPcts": v }, `Low net pays ${v.map((n) => `${n}%`).join(", ")}`)} />
+          </Fold>
+        )}
+
+        {isOn(event, "ctp") && (
+          <Fold title="Closest to the pin" sub={holesOn ? `${holesOn} hole${holesOn === 1 ? "" : "s"}` : "No holes picked"}>
+            <CtpHoles event={event} courses={courses} ids={ids} save={save} nameOf={nameOf} />
+          </Fold>
+        )}
+
+        <Fold title="Birdie pool" sub={pool.on ? `On, ${inPool} of ${players.length} in` : "Off"}>
+          <Toggle first label="Birdie pool" sub="Settled between the players. Gross scores only" on={pool.on}
+            onChange={() => save((e) => birdiePoolFields(!pool.on, birdiePool(e).rounds), `Birdie pool ${pool.on ? "off" : "on"}`)} />
+          {pool.on && (
+            <>
+              <p style={small}>From each other player: birdie $1, eagle $5, hole in one $10.</p>
+              {ids.map((r) => (
+                <Toggle key={r} label={roundTitle(event, r)} on={pool.rounds[r]}
+                  onChange={() => save((e) => birdiePoolFields(true, { ...birdiePool(e).rounds, [r]: !pool.rounds[r] }), `Birdie pool ${pool.rounds[r] ? "off" : "on"} for ${roundTitle(event, r)}`)} />
+              ))}
+              <p style={{ ...small, fontWeight: 700, color: CREAM }}>Who's in</p>
+              {players.map((p) => (
+                <Toggle key={p.id} label={p.name} on={!poolOuts.includes(p.id)}
+                  onChange={() => save((e) => toggleOutFields(e, "birdieOptOuts", p.id), `${p.name} ${poolOuts.includes(p.id) ? "in" : "out of"} the birdie pool`)} />
+              ))}
             </>
           )}
-        </div>
-        {birdiePoolEnabled && players.length > 0 && (
-          <>
-            <div style={{ padding: "8px 14px 4px", borderTop: `1px solid rgba(201,168,76,0.15)`, fontSize: "11px", color: M, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 600 }}>
-              Players In · {players.filter(p => !birdieOptOuts.has(p.id)).length} of {players.length}
-            </div>
-            {players.map((p) => {
-              const isIn = !birdieOptOuts.has(p.id);
-              return (
-                <div key={p.id} onClick={() => toggleBirdieOptOut(p.id)}
-                  style={{ padding: "10px 14px", borderBottom: `1px solid #d0d8d0`, display: "flex", alignItems: "center", gap: "12px", cursor: "pointer" }}>
-                  <input type="checkbox" checked={isIn}
-                    onClick={e => e.stopPropagation()} onChange={() => toggleBirdieOptOut(p.id)}
-                    style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: G }} />
-                  <div style={{ flex: 1, fontSize: "14px", color: isIn ? CREAM : M }}>{p.name}</div>
-                  {!isIn && <div style={{ fontSize: "11px", color: M, background: "#e8e8e4", padding: "2px 8px", borderRadius: "8px" }}>opt out</div>}
-                </div>
-              );
-            })}
-            <div style={{ height: "4px" }} />
-          </>
-        )}
-      </div>
+        </Fold>
 
-      <button onClick={save} className="btn" style={{ width: "100%", padding: "13px", fontSize: "15px" }}>
-        Save
-      </button>
+        {players.length > 0 && (
+          <Fold title="Who's in the games" sub={`${plan.players} of ${players.length}`}>
+            <p style={small}>Anyone switched off pays no buy-in and can't win a pot. They can still play.</p>
+            {players.map((p, i) => (
+              <Toggle key={p.id} first={i === 0} label={p.name} on={!outs.includes(p.id)}
+                onChange={() => save((e) => toggleOutFields(e, "optOuts", p.id), `${p.name} ${outs.includes(p.id) ? "in" : "out of"} the games`)} />
+            ))}
+          </Fold>
+        )}
+      </Locked>
+    </SetupPage>
+  );
+}
+
+const small = { fontSize: "13.5px", color: M, lineHeight: 1.45, margin: "4px 0 6px" };
+
+function Dollars({ label, value, onSave, style }) {
+  return (
+    <div style={{ position: "relative" }}>
+      <span aria-hidden="true" style={{ position: "absolute", left: "11px", top: "12px", fontSize: "15px", color: M }}>$</span>
+      <SaveField label={`${label}, dollars`} value={Number(value) || 0} parse={parseDollars} onSave={onSave} inputMode="numeric" autoComplete="off"
+        onFocus={(e) => e.target.select()} style={{ paddingLeft: "22px", textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums", ...style }} />
     </div>
+  );
+}
+
+function MoneyRow({ label, sub, value, onSave, first = false }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: "56px", padding: "5px 0", boxSizing: "border-box", borderTop: first ? "none" : "1px solid #e3e8e1" }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontSize: "16px", fontWeight: 600, color: CREAM }}>{label}</span>
+        {sub && <span style={{ display: "block", fontSize: "13px", color: M }}>{sub}</span>}
+      </span>
+      <Dollars label={label} value={value} onSave={onSave} style={{ width: "96px" }} />
+    </div>
+  );
+}
+
+// First, second and third. Held here until they add up to 100, so the payouts
+// never run on a half-changed split.
+function PayoutSplit({ pcts, pot, onSave }) {
+  const [draft, setDraft] = useState(pcts.map(String));
+  const nums = draft.map((d) => Number(d) || 0);
+  const sum = nums.reduce((a, b) => a + b, 0);
+  const changed = JSON.stringify(nums) !== JSON.stringify(pcts.map(Number));
+  const done = () => { if (sum === 100 && changed) onSave(nums); };
+  return (
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "10px" }}>
+        {["1st", "2nd", "3rd"].map((place, i) => (
+          <label key={place} style={{ fontSize: "13px", color: M }}>{place}, %
+            <input value={draft[i] ?? ""} aria-label={`${place} place percent`} inputMode="numeric" autoComplete="off" onFocus={(e) => e.target.select()}
+              onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 3); setDraft((d) => ["", "", ""].map((_, j) => (j === i ? v : d[j] ?? "0"))); }}
+              onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} style={{ ...field, marginTop: "3px", textAlign: "center", fontWeight: 700 }} />
+            <span style={{ display: "block", textAlign: "center", marginTop: "3px" }}>{dollars((pot * (nums[i] || 0)) / 100)}</span>
+          </label>
+        ))}
+      </div>
+      <div role="status" style={{ fontSize: "13.5px", color: sum === 100 ? M : GO, fontWeight: 600, marginTop: "6px" }}>
+        {sum === 100 ? "Adds up to 100%" : `Adds up to ${sum}%. It saves when it reaches 100%`}
+      </div>
+    </>
+  );
+}
+
+function CtpHoles({ event, courses, ids, save, nameOf }) {
+  const [round, setRound] = useState(ids[0]);
+  const course = courses[event.rounds?.[round]?.courseId];
+  const par3s = (course?.par || []).map((p, i) => ({ i, p: Number(p) })).filter((h) => h.p === 3);
+  const on = event.games?.ctp?.holes?.[round] || [];
+  const day = roundTitle(event, round);
+  return (
+    <>
+      <div className="round-tabs" style={{ marginBottom: "4px" }}>
+        {ids.map((r) => (
+          <button key={r} type="button" aria-pressed={r === round} onClick={() => setRound(r)} className={`round-tab${r === round ? " active" : ""}`} style={{ minHeight: "44px" }}>{roundShort(event, r)}</button>
+        ))}
+      </div>
+      {!par3s.length && <p style={small}>{course ? "No par 3s on this course." : `Pick ${day}'s course first.`}</p>}
+      {par3s.map(({ i }, n) => (
+        <div key={i}>
+          <Toggle first={n === 0} label={`Hole ${i + 1}`} on={on.includes(i)}
+            onChange={() => save((e) => ctpHoleFields(e, round, i), `${day}, hole ${i + 1} ${on.includes(i) ? "off" : "on"}`)} />
+          {on.includes(i) && (
+            <select aria-label={`${day}, hole ${i + 1} winner`} value={event.games?.ctp?.results?.[round]?.[i] || ""} style={{ ...field, marginBottom: "8px" }}
+              onChange={(e) => { const v = e.target.value === "" ? null : Number(e.target.value); save(ctpWinnerFields(round, i, v), v == null ? `${day}, hole ${i + 1}: no winner` : `${day}, hole ${i + 1}: ${nameOf(v)}`); }}>
+              <option value="">No winner yet</option>
+              {(event.players || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -418,7 +254,7 @@ export function HcpMethodPicker({ method, onChange, players, rounds }) {
   const rows = strokesPreview(players, rounds, method);
   const current = METHODS.find((m) => m.id === method);
   return (
-    <div style={{ padding: "14px" }}>
+    <div style={{ padding: "6px 0 4px" }}>
       <div role="radiogroup" aria-label="Handicap method"
         style={{ display: "flex", background: "rgba(0,0,0,0.05)", borderRadius: "10px", padding: "3px", gap: "3px" }}>
         {METHODS.map((m) => {
@@ -461,7 +297,7 @@ export function HcpMethodPicker({ method, onChange, players, rounds }) {
           </tbody>
         </table>
       )}
-      <div style={{ fontSize: "11.5px", color: M, marginTop: "8px" }}>Applies to every game and the board once you Save.</div>
+      <div style={{ fontSize: "11.5px", color: M, marginTop: "8px" }}>Applies to every game and the board as soon as you switch.</div>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import fs from "fs";
 import path from "path";
-import { BottomNav, SectionTabs, MoreMenu, SaveStatus, BackToMore } from "../src/components/AppNav.jsx";
+import { BottomNav, SectionTabs, MoreMenu, SaveStatus, BackLink } from "../src/components/AppNav.jsx";
 
 const noop = () => {};
 const text = (el) => renderToStaticMarkup(el).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -67,14 +67,14 @@ describe("More menu", () => {
     expect(t).toMatch(/Look back Replay ›/);
     expect(t).toMatch(/Organizer Unlock organizer tools/);
     // The unlock row's own description names them; nothing else may.
-    const rest = t.replace("Players, courses, games, pairings", "");
-    for (const s of ["Players", "Courses", "Games ›", "Pairings", "New weekend", "Archive", "Sign out"]) expect(rest, s).not.toContain(s);
+    const rest = t.replace("Players, courses, groups, money", "");
+    for (const s of ["Setup", "Players", "Courses", "Money", "Groups", "New weekend", "Archive", "Sign out"]) expect(rest, s).not.toContain(s);
   });
 
-  it("for an organizer: every setup screen plus the weekend actions", () => {
+  it("for an organizer: one Setup row plus the weekend actions", () => {
     const t = text(<MoreMenu onGo={noop} organizerTools canManage onUnlock={noop} onNewWeekend={noop} onToggleArchive={noop}
       organizerEmail="karl@example.com" onSignOut={noop} syncText="synced just now" />);
-    expect(t).toMatch(/Organizer Players › Courses › Games › Pairings › Trip info › Buy-ins › Index updates › \+ New weekend › Archive this weekend/);
+    expect(t).toMatch(/Organizer Setup › \+ New weekend › Archive this weekend/);
     expect(t).toMatch(/Sign out Signed in as karl@example.com/);
     expect(t).toMatch(/synced just now/);
     expect(t).not.toMatch(/Unlock organizer tools/);
@@ -85,11 +85,11 @@ describe("More menu", () => {
     expect(t).toMatch(/Unarchive this weekend/);
   });
 
-  it("shows the setup screens without the actions when they're open to all but nobody's signed in", () => {
+  it("shows Setup without the actions when they're open to all but nobody's signed in", () => {
     // No PIN and no organizers: the setup screens were always open, but + New
     // and Archive needed the PIN. Same now.
     const t = text(<MoreMenu onGo={noop} organizerTools canManage={false} />);
-    expect(t).toMatch(/Players › Courses › Games › Pairings ›/);
+    expect(t).toMatch(/Organizer Setup ›/);
     expect(t).not.toMatch(/New weekend|Archive/);
   });
 });
@@ -137,8 +137,11 @@ describe("save status", () => {
     expect(s).toContain("2 waiting");
   });
 
-  it("has a way back to More", () => {
-    expect(text(<BackToMore onGo={noop} />)).toBe("‹ More");
+  it("has a way back: to Setup from its screens, to More from the others", () => {
+    expect(text(<BackLink screen="thursday" onGo={noop} />)).toBe("‹ More");
+    expect(text(<BackLink screen="organize" onGo={noop} />)).toBe("‹ More");
+    expect(text(<BackLink screen="pairings" onGo={noop} />)).toBe("‹ Setup");
+    expect(text(<BackLink screen="home" onGo={noop} />)).toBe("");
   });
 });
 
