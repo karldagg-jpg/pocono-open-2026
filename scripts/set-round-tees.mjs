@@ -9,6 +9,7 @@
  * Setup, by someone who knows whether those scores are real.
  */
 import fs from "fs";
+import { withoutPins } from "./withoutPins.mjs";
 import { initializeApp } from "firebase/app";
 import { getFirestore, doc, getDoc, updateDoc, FieldPath } from "firebase/firestore";
 import { getAuth, signInAnonymously } from "firebase/auth";
@@ -51,7 +52,7 @@ async function main() {
   if (!write || !plan.move.length) process.exit(0);
 
   const backup = `archives/${id}-before-tees-${new Date().toISOString().slice(0, 10)}.json`;
-  fs.writeFileSync(backup, JSON.stringify(event, null, 2));
+  fs.writeFileSync(backup, JSON.stringify(withoutPins(event), null, 2));
   console.log(`Backed up to ${backup}`);
   const args = plan.move.flatMap((m) => [new FieldPath("rounds", m.round, "courseId"), m.to]);
   await updateDoc(ref, ...args);

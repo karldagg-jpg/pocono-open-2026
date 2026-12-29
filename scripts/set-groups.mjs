@@ -5,6 +5,7 @@
  * One player from each quarter of the field per group; Karl and Eric together.
  */
 import fs from "fs";
+import { withoutPins } from "./withoutPins.mjs";
 import { initializeApp } from "firebase/app";
 import { getFirestore, doc, getDoc, updateDoc } from "firebase/firestore";
 import { getAuth, signInAnonymously } from "firebase/auth";
@@ -40,7 +41,7 @@ async function main() {
   console.log("Field matches; rounds", Object.keys(g).join(", "));
   if (!write) process.exit(0);
   const backup = `archives/${id}-before-groups-${new Date().toISOString().slice(0, 10)}.json`;
-  if (!fs.existsSync(backup)) fs.writeFileSync(backup, JSON.stringify(before, null, 2));
+  if (!fs.existsSync(backup)) fs.writeFileSync(backup, JSON.stringify(withoutPins(before), null, 2));
   await updateDoc(ref, { "pairings.1": g[1], "pairings.2": g[2] });
   const after = (await getDoc(ref)).data();
   const n = Object.fromEntries(after.players.map((p) => [p.id, p.name]));
