@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import { onSnapshot, setDoc, updateDoc } from "firebase/firestore";
-import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN_EMAIL_KEY, weekendDoc, setActiveWeekendId, getActiveWeekendId, subscribeIndex, saveIndex, createWeekend, subscribeLibrary } from "./firebase/client";
+import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN_EMAIL_KEY, weekendDoc, setActiveWeekendId, getActiveWeekendId, subscribeIndex, saveIndexEntry, saveIndexField, createWeekend, subscribeLibrary } from "./firebase/client";
 import { BG, CREAM, GOLD, M, R, FB, FD } from "./constants/theme";
 import ScoringScreen from "./components/ScoringScreen";
 import ScattsScreen from "./components/ScattsScreen";
@@ -118,7 +118,8 @@ export default function App() {
   }, []);
 
   // Weekend index (dropdown source)
-  useEffect(() => subscribeIndex((idx) => setWeekendIndex(idx || {})), []);
+  const [indexLoaded, setIndexLoaded] = useState(false);
+  useEffect(() => subscribeIndex((idx, ok) => { setWeekendIndex(idx || {}); if (ok) setIndexLoaded(true); }), []);
 
   // Shared course library — single source of truth, independent of any one weekend/round.
   useEffect(() => subscribeLibrary((lib) => setLibrary(lib || {})), []);
@@ -137,11 +138,12 @@ export default function App() {
   }, [weekendId]);
 
   // Seed the index with the active weekend if it isn't listed yet.
+  // Only once both the list and this weekend have really loaded — before that
+  // an empty list and the placeholder name look like a weekend to add.
   useEffect(() => {
-    if (!weekendId || weekendIndex[weekendId]) return;
-    const label = event?.name || weekendId;
-    saveIndex({ ...weekendIndex, [weekendId]: { label, archived: false } });
-  }, [weekendId, weekendIndex, event?.name]);
+    if (!indexLoaded || !loaded || !weekendId || weekendIndex[weekendId]) return;
+    saveIndexEntry(weekendId, { label: event?.name || weekendId, archived: false }).catch(() => {});
+  }, [indexLoaded, loaded, weekendId, weekendIndex, event?.name]);
 
   function switchWeekend(id) {
     if (!id || id === weekendId) return;
@@ -160,14 +162,15 @@ export default function App() {
 
     const id = `w_${Date.now().toString(36)}`;
     await createWeekend(id, next);
-    await saveIndex({ ...weekendIndex, [id]: { label, archived: false } });
+    await saveIndexEntry(id, { label, archived: false });
     setNewWeekendOpen(false);
     switchWeekend(id);
   }
 
   async function toggleArchive() {
     const cur = weekendIndex[weekendId] || { label: event?.name || weekendId, archived: false };
-    await saveIndex({ ...weekendIndex, [weekendId]: { ...cur, archived: !cur.archived } });
+    if (weekendIndex[weekendId]) await saveIndexField(weekendId, "archived", !cur.archived);
+    else await saveIndexEntry(weekendId, { ...cur, archived: !cur.archived });
   }
 
   // Update "ago" display every 30s

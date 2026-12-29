@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, updateDoc, setDoc, deleteDoc, deleteField, getDoc, serverTimestamp, onSnapshot } from "firebase/firestore";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, collection, updateDoc, setDoc, deleteDoc, deleteField, getDoc, serverTimestamp, onSnapshot, FieldPath } from "firebase/firestore";
 import { getAuth, signInAnonymously, onAuthStateChanged, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signOut } from "firebase/auth";
 
 const firebaseConfig = {
@@ -67,9 +67,24 @@ export function presenceCol(id = activeWeekendId) { return collection(db, "weeke
 // { [weekendId]: { label, dates, archived } } — powers the weekend dropdown.
 export const INDEX_DOC = doc(db, "weekends", "_index");
 export function subscribeIndex(cb) {
-  return onSnapshot(INDEX_DOC, (s) => cb(s.exists() ? s.data() : {}), () => cb({}));
+  // Second argument: whether the list really arrived. A failed read hands back
+  // an empty list, which must never be mistaken for "there are no weekends".
+  return onSnapshot(INDEX_DOC, (s) => cb(s.exists() ? s.data() : {}, true), () => cb({}, false));
 }
 export async function saveIndex(index) { await setDoc(INDEX_DOC, index); }
+
+// One weekend's entry, never the whole list. Writing the whole list from a
+// phone whose copy hadn't loaded yet replaced every other weekend's entry —
+// it renamed Pocono 2026 to its id and dropped its archived lock.
+export async function saveIndexEntry(id, entry) {
+  try { await updateDoc(INDEX_DOC, new FieldPath(id), entry); }
+  catch (e) { if (e.code === "not-found") await setDoc(INDEX_DOC, { [id]: entry }); else throw e; }
+}
+
+/** Just one field of one weekend's entry, e.g. archived. */
+export async function saveIndexField(id, field, value) {
+  await updateDoc(INDEX_DOC, new FieldPath(id, field), value);
+}
 export async function createWeekend(id, initialData) { await setDoc(weekendDoc(id), initialData); }
 
 // Shared course library — a catalog of courses reusable across every weekend.
