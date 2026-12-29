@@ -7,13 +7,16 @@ import { pendingRequests } from "../lib/indexRequests";
 import { datesText } from "../lib/myTrip";
 import { autoPairRound3 } from "../lib/golfLogic";
 import { METHODS, methodOf } from "../lib/hcpMethod";
+import { lockStatus, driftText, lockRoundFields, unlockFields } from "../lib/handicapLock";
+import { useSaver } from "../lib/useSaver";
 import { SetupPage, SetupCard, Row } from "./setupUi";
 
 // Everything to get a weekend ready, on one page: each day with its course and
-// groups, then the people, the money and the notes. It only shows and links;
-// each thing is changed on its own screen.
+// groups, then the people, the money and the notes. Each thing is changed on
+// its own screen, except locking a day's handicaps, which is one tap here.
 //   onGo(screen, { round, open }) opens one, at a day or a section of it.
-export default function OrganizeScreen({ event, library = {}, onGo, weekendLabel = "" }) {
+export default function OrganizeScreen({ event, library = {}, saveEvent, archived = false, onGo, weekendLabel = "" }) {
+  const saver = useSaver(event, saveEvent, { locked: archived });
   const courses = coursesFor(event, library);
   const checks = Object.fromEntries(weekendReadiness(event, courses, { expectedPlayers: Number(event?.expectedPlayers) || null }).items.map((i) => [i.id, i]));
   const players = event?.players || [];
@@ -23,7 +26,7 @@ export default function OrganizeScreen({ event, library = {}, onGo, weekendLabel
   const standingsReady = !!autoPairRound3({ ...event, courses });
 
   return (
-    <SetupPage title="Setup" sub={[event?.name || weekendLabel, datesText(event)].filter(Boolean).join(" · ")}>
+    <SetupPage title="Setup" sub={[event?.name || weekendLabel, datesText(event)].filter(Boolean).join(" · ")} saver={saver}>
       {roundIds(event).map((r) => {
         const st = roundCourseState(event, library, r);
         const course = courseLines(st.course);
@@ -31,11 +34,12 @@ export default function OrganizeScreen({ event, library = {}, onGo, weekendLabel
         const waits = byStandings(event, r) && !groups.set && !standingsReady;
         const day = roundTitle(event, r);
         return (
-          <SetupCard key={r} title={day} right={st.locked ? "Handicaps locked" : st.started ? "Has scores" : null}>
+          <SetupCard key={r} title={day} right={st.started ? "Has scores" : null}>
             <Row first label={course.name} sub={course.detail || (st.course ? null : "Nothing scores without one")} action={st.course ? "Change" : "Choose"}
               onClick={() => onGo("courses", { round: r })} aria-label={`${day} course: ${course.name}`} />
             <Row label="Groups" sub={groups.text} action={waits ? null : groups.set ? "Edit" : "Set"}
               onClick={waits ? undefined : () => onGo("pairings", { round: r })} />
+            <LockRow event={event} library={library} round={r} day={day} saver={saver} />
           </SetupCard>
         );
       })}
@@ -49,4 +53,18 @@ export default function OrganizeScreen({ event, library = {}, onGo, weekendLabel
       </SetupCard>
     </SetupPage>
   );
+}
+
+// Locking keeps the day on the indexes it was played off, whatever changes later.
+function LockRow({ event, library, round, day, saver }) {
+  const lock = lockStatus(event, round);
+  const sub = !lock.locked ? (event?.requireSignOff ? "Lock when every card is signed" : "Not locked")
+    : lock.drifted.length ? `Locked · ${driftText(lock)}` : "Locked";
+  function toggle() {
+    if (!lock.locked) { saver.save((e) => lockRoundFields(e, library, round), `${day} handicaps locked`); return; }
+    if (!window.confirm(`Unlock ${day}? It will go back to today's indexes, which can change net scores and the money.`)) return;
+    saver.save(unlockFields(round), `${day} handicaps unlocked`);
+  }
+  const action = saver.locked ? null : lock.locked ? "Unlock" : "Lock";
+  return <Row label="Handicap lock" sub={sub} action={action} onClick={action ? toggle : undefined} aria-label={action ? `${action} ${day} handicaps` : undefined} />;
 }

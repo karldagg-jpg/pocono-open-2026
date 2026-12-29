@@ -89,12 +89,11 @@ describe("settling up with the bank", () => {
 });
 
 describe("organizer-only controls", () => {
-  it("hides Lock round from golfers", () => {
+  it("has no lock or unlock on Scoring, only the state", () => {
     const e = JSON.parse(JSON.stringify(archive.event));
-    const html = (canLock) => renderToStaticMarkup(<ScoringScreen event={e} library={LIB} saveEvent={noop} canLock={canLock} />);
-    expect(html(true)).toMatch(/>Unlock</);
-    expect(html(false)).not.toMatch(/>Unlock</);
-    expect(html(false)).toMatch(/Handicaps locked/);   // the state still shows
+    const html = renderToStaticMarkup(<ScoringScreen event={e} library={LIB} saveEvent={noop} organizer />);
+    expect(html).not.toMatch(/>(Unlock|Lock round)</);
+    expect(html).toMatch(/Handicaps locked/);
   });
 
   it("lets the organizer pick who holds the money", () => {

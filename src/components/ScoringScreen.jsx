@@ -3,7 +3,7 @@ import { CARD, CARD2, CREAM, G, GO, GOLD, M, R, FD, FB } from "../constants/them
 import { getEffectiveHcp, strokesOnHole, netHole, totalPar, gamblingPlayers } from "../lib/golfLogic";
 import { groupList } from "../lib/pairings";
 import { holeState, scattWorth, birdiePoolHole } from "../lib/holeMoney";
-import { playersAtRound, lockStatus, lockRound, unlockRound, lockFields, unlockFields } from "../lib/handicapLock";
+import { playersAtRound, lockStatus, driftText, autoLockFields } from "../lib/handicapLock";
 import { savePlayerScore, saveRoundCourse } from "../firebase/client";
 import { roundIds, roundCount, isFinalRound } from "../lib/rounds";
 import { fmtIndex } from "../lib/format";
@@ -198,7 +198,7 @@ function LostBallTimer() {
 // round and look at the others (lib/scoringRights.js). null means the phone
 // hasn't said yet; onPickMe(id) is called when it does.
 // organizer: can score any group.
-export default function ScoringScreen({ event, saveEvent, library, canLock = true, onCourse: onCourseProp, setOnCourse: setOnCourseProp, readOnly = false, meId = null, onPickMe = null, organizer = false }) {
+export default function ScoringScreen({ event, saveEvent, library, onCourse: onCourseProp, setOnCourse: setOnCourseProp, readOnly = false, meId = null, onPickMe = null, organizer = false }) {
   const { players = [], courses: eventCourses = {}, rounds = {}, pairings = {}, games = {} } = event;
   const courses = coursesFor(event, library);
   // Which round and group this phone keeps the card for. Remembered, because
@@ -473,6 +473,14 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   const info = holeInfo(course, activeHole);
   // Archived: the scores show, but the buttons don't take taps.
   const lockedStyle = readOnly ? { pointerEvents: "none", opacity: 0.6 } : {};
+  // Two groups can sign at the same moment, or one while offline, and neither
+  // sees the other's signature in time. Whoever sees the full set locks it.
+  useEffect(() => {
+    if (access !== "mine") return;
+    const f = autoLockFields(event, library, activeRound);
+    if (Object.keys(f).length) saveEvent(applyFields(event, f), f);
+  }, [event, library, activeRound, access, saveEvent]);
+
   // Someone else's card: the scores stay easy to read, only the buttons fade.
   const offStyle = canScore ? {} : { opacity: 0.3, cursor: "default" };
   const accessNote = (
@@ -552,53 +560,13 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
             {course.name} · Par {totalPar(course)} · Slope {course.slope} · Rating {course.rating}
           </div>
 
-          {/* ── Handicap lock ──
-              Without this a round re-scores itself whenever someone's index
-              moves — Steve played the 2026 weekend off 15 and is an 11 now, so
-              re-opening it would shift his net, the leaderboard, and the money.
-              Locking pins the round to the indexes it was played off. */}
-          <div style={{
-            display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap",
-            background: hcpLock.locked ? `${G}0e` : "rgba(0,0,0,0.03)",
-            border: `1px solid ${hcpLock.locked ? G + "44" : "#d8dcd8"}`,
-            borderRadius: "10px", padding: "9px 12px", marginBottom: "14px",
-          }}>
-            <div style={{ flex: 1, minWidth: "160px" }}>
-              <div style={{ fontSize: "12px", fontWeight: 700, color: hcpLock.locked ? G : M }}>
-                {hcpLock.locked ? `Handicaps locked · ${hcpLock.count} players` : "Handicaps not locked"}
-              </div>
-              <div style={{ fontSize: "11px", color: M, marginTop: "2px", lineHeight: 1.45 }}>
-                {hcpLock.locked
-                  ? hcpLock.drifted.length
-                    ? `${hcpLock.drifted.map(d => `${d.player.name.split(" ")[0]} played off ${d.playedOff}, now ${d.nowIs}`).join(" · ")} — this round still uses what they played off.`
-                    : "This round is pinned to the indexes it was played off."
-                  : "Scores follow whatever index each player carries today. Lock it once everyone's index is right."}
-              </div>
+          {/* Locked when the last card is signed; changed from Setup (lib/handicapLock.js). */}
+          {hcpLock.locked && (
+            <div style={{ fontSize: "12px", color: M, marginBottom: "14px", lineHeight: 1.45 }}>
+              <strong style={{ color: G }}>Handicaps locked</strong>
+              {hcpLock.drifted.length > 0 && ` · ${driftText(hcpLock)}`}
             </div>
-            {canLock && <button
-              onClick={() => {
-                if (hcpLock.locked) {
-                  if (!window.confirm("Unlock? This round will go back to following today's indexes, which can change net scores and the money.")) return;
-                  saveEvent(unlockRound(event, activeRound), unlockFields(activeRound));
-                } else {
-                  // Lock the course along with the handicaps, and save only those
-                  // two fields — never the whole weekend from this phone's copy.
-                  saveEvent(
-                    withFrozenCourse(lockRound(event, activeRound), library, activeRound),
-                    { ...lockFields(event, activeRound), ...freezeFields(event, library, activeRound) },
-                  );
-                }
-              }}
-              style={{
-                padding: "7px 13px", borderRadius: "8px", cursor: "pointer", touchAction: "manipulation",
-                border: `1px solid ${hcpLock.locked ? "#c8d0c8" : G}`,
-                background: hcpLock.locked ? "transparent" : G,
-                color: hcpLock.locked ? M : "#fff",
-                fontFamily: FB, fontSize: "12px", fontWeight: 600,
-              }}>
-              {hcpLock.locked ? "Unlock" : "Lock round"}
-            </button>}
-          </div>
+          )}
 
           {/* Group selector */}
           {groups.length > 1 && (
@@ -909,7 +877,10 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
             if (!st || !st.complete) return null;
             return (
               <SignCard key={`${st.key}|${meId}`} status={st} players={groupPlayers} meId={meId} canSign={canScore}
-                onSign={(byId) => { if (!canScore) return; const f = signFields(event, activeRound, groupIds, byId); saveEvent(applyFields(event, f), f); }}
+                onSign={(byId) => { if (!canScore) return; const sig = signFields(event, activeRound, groupIds, byId);
+                  // The last signature of the round locks its handicaps too.
+                  const f = { ...sig, ...autoLockFields(applyFields(event, sig), library, activeRound, { again: true }) };
+                  saveEvent(applyFields(event, f), f); }}
                 onUnsign={() => {
                   if (!canScore) return;
                   if (!window.confirm("Take back the signature on this card?")) return;

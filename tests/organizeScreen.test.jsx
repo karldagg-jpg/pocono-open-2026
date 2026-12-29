@@ -12,6 +12,7 @@ import AdvancedScreen from "../src/components/AdvancedScreen.jsx";
 import TripInfoScreen from "../src/components/TripInfoScreen.jsx";
 import { SETUP_SCREENS } from "../src/lib/navigation.js";
 import { nameTyped, clearedEvent, isBackup, backupName } from "../src/lib/backup.js";
+import { openScreen } from "./helpers/screen.js";
 import { ENTRIES } from "../scripts/add-pinehurst-courses.mjs";
 
 const read = (f) => JSON.parse(fs.readFileSync(`archives/${f}`, "utf8"));
@@ -23,32 +24,26 @@ const LIB = { ...POCONO.library, ...Object.fromEntries(ENTRIES.map((e) => [`c_ph
 const noop = () => {};
 const html = (el) => renderToStaticMarkup(el);
 const text = (el) => html(el).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-const find = (node, test, out = []) => {
-  if (!node || typeof node !== "object") return out;
-  if (Array.isArray(node)) { node.forEach((n) => find(n, test, out)); return out; }
-  if (test(node)) out.push(node);
-  find(node.props?.children, test, out);
-  return out;
-};
 
 describe("the Setup page", () => {
   it("has a card per day with its course and groups, then the rest", () => {
     const t = text(<OrganizeScreen event={EV} library={LIB} onGo={noop} />);
     expect(t).toMatch(/^Setup Pinehurst Invitational · May 21–23, 2027 Friday/);
-    expect(t).toMatch(/Mid Pines Regular · [\d,]+ yards Change Groups 4 groups set Edit Saturday/);
-    expect(t).toMatch(/Saturday Mid Pines .* Groups Not set yet Set Sunday Tobacco Road Disc\/Plow · [\d,]+ yards Change Groups Set by the standings after round 2 Players 16 › Pots and buy-in \$500 has no place yet \$1,600 › Handicaps Handicap index › Trip info › Advanced/);
+    expect(t).toMatch(/Mid Pines Regular · [\d,]+ yards Change Groups 4 groups set Edit Handicap lock Lock when every card is signed Lock Saturday/);
+    expect(t).toMatch(/Saturday Mid Pines .* Groups Not set yet Set Handicap lock Lock when every card is signed Lock Sunday Tobacco Road Disc\/Plow · [\d,]+ yards Change Groups Set by the standings after round 2 Handicap lock Lock when every card is signed Lock Players 16 › Pots and buy-in \$500 has no place yet \$1,600 › Handicaps Handicap index › Trip info › Advanced/);
   });
 
   it("offers no final-round groups until somebody has a full round", () => {
-    const rounds = (e) => find(OrganizeScreen({ event: e, library: LIB, onGo: noop }), (n) => n.props?.label === "Groups").map((n) => n.props.action);
+    const rounds = (e) => text(<OrganizeScreen event={e} library={LIB} onGo={noop} />).split(/ Groups /).slice(1).map((s) => /^(4 groups set Edit|Not set yet Set|Set by the standings after round 2(?: Set)?) Handicap lock/.exec(s)?.[1].match(/(Edit|Set)$/)?.[0] ?? null);
     expect(rounds(EV)).toEqual(["Edit", "Set", null]);
     expect(rounds({ ...POCONO.event, pairings: {} })).toEqual(["Set", "Set", "Set"]);
   });
 
-  it("opens each day's own course and groups, and leads to every setup screen", () => {
+  it("opens each day's own course and groups, and leads to every setup screen", async () => {
     const went = [];
-    const page = OrganizeScreen({ event: EV, library: LIB, onGo: (s, o) => went.push([s, o?.round]) });
-    find(page, (n) => typeof n.props?.onClick === "function").forEach((n) => n.props.onClick());
+    const ui = await openScreen(<OrganizeScreen event={EV} library={LIB} saveEvent={noop} onGo={(s, o) => went.push([s, o?.round])} />);
+    for (const b of ui.find("button", /./).filter((n) => !/^Handicap lock/.test(n.textContent))) await ui.tap(b);
+    await ui.close();
     expect(went).toEqual([["courses", 1], ["pairings", 1], ["courses", 2], ["pairings", 2], ["courses", 3], ["setup", undefined], ["games", undefined], ["games", undefined], ["tripinfo", undefined], ["advanced", undefined]]);
     // Who has paid is on Pots and buy-in, and index updates on Players.
     const direct = new Set(went.map(([s]) => s));

@@ -97,7 +97,10 @@ describe("App wiring", () => {
     expect(APP).toMatch(/READ_ONLY_SCREENS = \[[^\]]*"replay"/);
   });
   it("keeps the handicap lock for organizers", () => {
-    expect(APP).toMatch(/canLock=\{gated \? organizer : authed \|\| !eventPin\}/);
+    // It's on Setup, which only opens for an organizer.
+    expect(ORGANIZER_SCREENS).toContain("organize");
+    expect(APP).toMatch(/<OrganizeScreen\s[^>]*saveEvent=\{save\}/);
+    expect(APP).not.toMatch(/canLock/);
   });
   it("turns what Undo takes away into a delete", () => {
     expect(APP).toMatch(/withDeletes\(patch, deleteField\)/);

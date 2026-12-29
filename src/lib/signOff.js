@@ -67,6 +67,25 @@ export function signOffStatus(event, roundId) {
     .filter((g) => g.started);
 }
 
+/**
+ * Is every card for this round in and signed? Unlike signOffStatus, a group
+ * that hasn't teed off counts as not signed, so the first group home doesn't
+ * finish the day for everyone.
+ */
+export function allCardsSigned(event, roundId) {
+  const scores = event?.rounds?.[roundId]?.scores || {};
+  const status = new Map(signOffStatus(event, roundId).map((g) => [g.key, g]));
+  const signed = (ids) => { const g = status.get(groupKey(ids)); return !!g && g.complete && !!g.signed; };
+  const paired = groupList(event?.pairings || {}, roundId).filter((g) => g && g.length);
+  // No groups: one card for the whole field, so everyone's has to be full.
+  if (!paired.length) {
+    const all = (event?.players || []).map((p) => p.id);
+    return all.length > 0 && all.every((id) => full(scores[id])) && signed(all);
+  }
+  // Players left out of the groups only count if they played.
+  return paired.every(signed) && [...status.values()].every((g) => g.complete && g.signed);
+}
+
 /** Everything still to sign across the weekend, and whether the money can be settled. */
 export function weekendSignOff(event) {
   const required = !!event?.requireSignOff;

@@ -105,8 +105,7 @@ describe("Scoring in the app", () => {
     await ui.tap(ui.get("button", "Group 1"));
     expect(ui.text()).toMatch(/Only this group can enter scores/);
     expect(canScore()).toBe(false);
-    // The handicap lock is as it was: open to everyone with no PIN.
-    expect(ui.find("button", "Lock round")).toHaveLength(1);
+    expect(ui.find("button", /^(Lock|Unlock)/)).toHaveLength(0);   // that's on Setup
   });
 
   it("an archived weekend stays read-only", async () => {

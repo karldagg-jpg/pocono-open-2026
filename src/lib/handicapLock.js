@@ -7,9 +7,11 @@
 // A round therefore stores the indexes it was played off. Once locked, that
 // round is settled and later changes to a player's index leave it alone.
 //
-// Nothing is locked implicitly. An unlocked round still reads live indexes,
-// which is what you want while you're setting the weekend up and people are
-// still being added.
+// A round locks when its last card is signed (autoLockFields), or by hand from
+// Setup. Until then it reads live indexes, so a wrong one can still be fixed
+// during the round.
+import { freezeFields } from "./courses.js";
+import { allCardsSigned } from "./signOff.js";
 
 /** The indexes a round was played off, or null if it was never locked. */
 export function lockedIndexes(event, roundId) {
@@ -27,6 +29,11 @@ export function lockStatus(event, roundId) {
     .filter((p) => idx[p.id] != null && Number(idx[p.id]) !== Number(p.hcpIndex))
     .map((p) => ({ player: p, playedOff: Number(idx[p.id]), nowIs: Number(p.hcpIndex) }));
   return { locked: true, at: lock.at || null, drifted, count: Object.keys(idx).length };
+}
+
+/** "Karl played off 10, now 9" for everyone whose index has changed since. */
+export function driftText(status) {
+  return status.drifted.map((d) => `${d.player.name.split(" ")[0]} played off ${d.playedOff}, now ${d.nowIs}`).join(" · ");
 }
 
 /**
@@ -113,4 +120,21 @@ export function lockFields(event, roundId, opts = {}) {
 /** The field to write to unlock a round. Null reads as unlocked everywhere. */
 export function unlockFields(roundId) {
   return { [`rounds.${roundId}.hcpLock`]: null };
+}
+
+/** Lock a round's handicaps and its course together. */
+export function lockRoundFields(event, library, roundId, opts = {}) {
+  return { ...lockFields(event, roundId, opts), ...freezeFields(event, library, roundId) };
+}
+
+/**
+ * The fields to lock a round whose cards are all signed, or {} if it isn't time
+ * or it's locked already. Pass the event with the signature on it.
+ *   again: also lock a round the organizer has unlocked (signing it again does;
+ *          just looking at it doesn't, or their unlock would never stick)
+ */
+export function autoLockFields(event, library, roundId, { again = false, ...opts } = {}) {
+  const lock = event?.rounds?.[roundId]?.hcpLock;
+  if (lock || (lock === null && !again)) return {};
+  return event?.requireSignOff && allCardsSigned(event, roundId) ? lockRoundFields(event, library, roundId, opts) : {};
 }

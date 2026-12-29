@@ -384,12 +384,12 @@ export default function App() {
               syncText={saving ? "saving…" : lastSynced ? `synced ${syncAgo()}` : null}
               weekends={weekendOptions} weekendId={weekendId} onSwitchWeekend={switchWeekend} />
           )}
-          {screen === "organize"    && <OrganizeScreen    event={event} library={library} onGo={go} weekendLabel={weekendLabel} />}
+          {screen === "organize"    && <OrganizeScreen    event={event} library={library} saveEvent={save} archived={curArchived} onGo={go} weekendLabel={weekendLabel} />}
           {screen === "advanced"    && <AdvancedScreen    event={event} weekendLabel={weekendLabel} archived={readOnly} onGo={go} changePin={changePin} signIn={gated} />}
           {screen === "setup"       && <SetupScreen       event={event} saveEvent={save} onGo={go} archived={readOnly} />}
           {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} round={setupRound} archived={readOnly} />}
           {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} library={library} round={setupRound} archived={readOnly} />}
-          {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={gated ? organizer : authed || !eventPin} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
+          {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
             meId={meId} onPickMe={pickMe} organizer={scoresAnyGroup} />}
           {screen === "bestball"    && <BestBallScreen    event={event} library={library} meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
