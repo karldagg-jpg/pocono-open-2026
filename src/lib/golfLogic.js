@@ -230,10 +230,23 @@ export function calcLowNet(event) {
     positions.push(group);
   }
 
-  const prizes = pcts.map(pct => Math.round((pot * pct) / 100));
   const payouts = {};
   players.forEach(p => { payouts[p.id] = 0; });
+  const { prizes, payouts: won } = lowNetShares(positions, pot, pcts);
+  Object.assign(payouts, won);
 
+  return { payouts, positions, pot, pcts, prizes };
+}
+
+/**
+ * How the low net pot splits over finishing positions — each position a group
+ * of rows ({ player }) tied on the same total, best first. Tied players share
+ * the prizes for the places they fill. Shared with the "as it stands" line on
+ * the scoring screen, so a projection can't split the pot any other way.
+ */
+export function lowNetShares(positions, pot, pcts = [50, 30, 20]) {
+  const prizes = pcts.map(pct => Math.round((pot * pct) / 100));
+  const payouts = {};
   let slotIdx = 0;
   positions.forEach(group => {
     const combined = prizes.slice(slotIdx, slotIdx + group.length).reduce((a, b) => a + b, 0);
@@ -241,8 +254,7 @@ export function calcLowNet(event) {
     group.forEach(r => { payouts[r.player.id] = share; });
     slotIdx += group.length;
   });
-
-  return { payouts, positions, pot, pcts, prizes };
+  return { prizes, payouts };
 }
 
 // ── CTP ──────────────────────────────────────────────────────────────────────

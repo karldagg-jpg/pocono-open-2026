@@ -9,7 +9,8 @@
 // rest. Everything else here decides when to take that copy and how to explain
 // it on screen.
 
-const FIELDS = ["name", "slope", "rating", "par", "si", "course", "tees"];
+// Yards ride along for the hole line on the tee; they never change a score.
+const FIELDS = ["name", "slope", "rating", "par", "si", "course", "tees", "yards"];
 
 /** Every course this weekend can see, its own copies taking precedence. */
 export function coursesFor(event, library = {}) {

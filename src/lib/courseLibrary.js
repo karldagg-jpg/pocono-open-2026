@@ -96,7 +96,38 @@ export function validateCourse(c) {
 
   if (tp && (tp < 60 || tp > 76)) warnings.push(`Par ${tp} is unusual for 18 holes.`);
 
+  errors.push(...yardsErrors(c?.yards));
+
   return { errors, warnings, ok: errors.length === 0 };
+}
+
+// ── Yards ────────────────────────────────────────────────────────────────────
+// Optional. Most of the library was entered before yards existed and carries
+// none, and scoring never needs them — they're for the tee box. But a card with
+// half its yards, or a 4,000-yard hole, is a typo worth catching.
+export const MIN_YARDS = 40;
+export const MAX_YARDS = 800;
+
+const blank = (v) => v === "" || v == null;
+
+/** True when the yards row has nothing in it at all. */
+export function noYards(yards) {
+  return !Array.isArray(yards) || yards.every(blank);
+}
+
+function yardsErrors(yards) {
+  if (noYards(yards)) return [];
+  const missing = Array.from({ length: 18 }, (_, i) => i + 1).filter((h) => blank(yards[h - 1]));
+  if (missing.length) {
+    return [`Yards are missing on hole${missing.length > 1 ? "s" : ""} ${missing.join(", ")} — fill in all 18 or leave the row empty.`];
+  }
+  if (yards.length !== 18) return ["Yards need all 18 holes, or none."];
+  const bad = yards.map((y, i) => {
+    const n = Number(y);
+    return Number.isInteger(n) && n >= MIN_YARDS && n <= MAX_YARDS ? null : i + 1;
+  }).filter(Boolean);
+  if (bad.length) return [`Yards run ${MIN_YARDS} to ${MAX_YARDS} a hole — check hole${bad.length > 1 ? "s" : ""} ${bad.join(", ")}.`];
+  return [];
 }
 
 /**
@@ -107,15 +138,31 @@ export function validateCourse(c) {
  * → { values, error }
  */
 export function parseHoleRow(text, { kind = "par" } = {}) {
-  const raw = (text || "").trim();
+  let raw = (text || "").trim();
   if (!raw) return { values: [], error: "Nothing to read." };
+  // A yardage row copied off a card brings its totals with it — "3,134" is one
+  // number, not two — and often the Out, In and Total columns too.
+  if (kind === "yards") raw = raw.replace(/(\d),(\d{3})(?!\d)/g, "$1$2");
   let parts = raw.split(/[^0-9]+/).filter(Boolean);
   if (parts.length === 1 && kind === "par" && (parts[0].length === 9 || parts[0].length === 18)) parts = parts[0].split("");
-  const values = parts.map(Number);
+  let values = parts.map(Number);
+  if (kind === "yards") values = dropTotals(values);
   if (values.length !== 9 && values.length !== 18) {
     return { values, error: `Found ${values.length} number${values.length === 1 ? "" : "s"} — a scorecard row has 9 or 18.` };
   }
   return { values, error: null };
+}
+
+// Out after nine, In after eighteen, Total at the end: taken off only when they
+// really are the sums, so a genuine hole is never thrown away.
+function dropTotals(v) {
+  const add = (a) => a.reduce((t, n) => t + n, 0);
+  if (v.length === 10 && v[9] === add(v.slice(0, 9))) return v.slice(0, 9);
+  if ((v.length === 20 || v.length === 21) && v[9] === add(v.slice(0, 9)) && v[19] === add(v.slice(10, 19))) {
+    if (v.length === 20 || v[20] === v[9] + v[19]) return [...v.slice(0, 9), ...v.slice(10, 19)];
+  }
+  if (v.length === 19 && v[18] === add(v.slice(0, 18))) return v.slice(0, 18);
+  return v;
 }
 
 /** A draft for a new set of tees on an existing course: same holes, new numbers. */
@@ -134,7 +181,7 @@ export function newTeesFrom(entry) {
 export function cleanEntry(draft) {
   const course = (draft.course || draft.name || "").trim();
   const tees = (draft.tees || "").trim();
-  return {
+  const out = {
     name: tees ? `${course} · ${tees}` : course,
     course,
     tees,
@@ -143,6 +190,15 @@ export function cleanEntry(draft) {
     par: (draft.par || []).map(Number),
     si: (draft.si || []).map(Number),
   };
+  // Yards only when there are some: an empty row isn't stored as eighteen zeros.
+  if (!noYards(draft.yards)) out.yards = draft.yards.map(Number);
+  return out;
+}
+
+/** Total yards, or null for a course without them. */
+export function yardsTotal(c) {
+  if (noYards(c?.yards)) return null;
+  return sum(c.yards);
 }
 
 // ── Where we've played it ────────────────────────────────────────────────────
@@ -252,6 +308,14 @@ export function weekendsRelyingOn(weekends, courseId) {
 export function holeProblems(c) {
   const par = new Set();
   const si = new Set();
+  const yards = new Set();
+  if (!noYards(c?.yards)) {
+    for (let i = 0; i < 18; i++) {
+      const v = c.yards[i];
+      const n = Number(v);
+      if (blank(v) || !(Number.isInteger(n) && n >= MIN_YARDS && n <= MAX_YARDS)) yards.add(i);
+    }
+  }
   (c?.par || []).forEach((p, i) => { const n = Number(p); if (!(Number.isInteger(n) && n >= 3 && n <= 6)) par.add(i); });
   const at = new Map();
   (c?.si || []).forEach((v, i) => {
@@ -261,5 +325,5 @@ export function holeProblems(c) {
     at.get(n).push(i);
   });
   for (const holes of at.values()) if (holes.length > 1) holes.forEach((i) => si.add(i));
-  return { par, si };
+  return { par, si, yards };
 }

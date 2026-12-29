@@ -6,10 +6,12 @@ import { roundCourseState, snapshotCourse, roundStarted } from "../lib/courses";
 import {
   DEFAULT_PAR, DEFAULT_SI, parTotal, displayName, libraryEntries, groupByCourse, searchEntries,
   validateCourse, parseHoleRow, newTeesFrom, cleanEntry, courseHistory, sortEntries, weekendsRelyingOn, holeProblems,
+  yardsTotal,
 } from "../lib/courseLibrary";
 
 const newCourseId = () => `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const numbers = (c) => `Par ${parTotal(c)} · ${c.rating || "–"} / ${c.slope || "–"}`;
+const yds = (n) => `${n.toLocaleString("en-US")} yds`;
+const numbers = (c) => `Par ${parTotal(c)} · ${c.rating || "–"} / ${c.slope || "–"}${yardsTotal(c) ? ` · ${yds(yardsTotal(c))}` : ""}`;
 
 // The Courses screen does two jobs: pick a course for each round of this
 // weekend, and look after the library of every course we've played.
@@ -94,7 +96,7 @@ export default function CourseScreen({ event, saveEvent, library = {}, weekendIn
     const { id, ...c } = entry;
     setEditing({
       id,
-      draft: { ...c, course: c.course || c.name || "", tees: c.tees || "", par: [...(c.par || DEFAULT_PAR)], si: [...(c.si || DEFAULT_SI)] },
+      draft: { ...c, course: c.course || c.name || "", tees: c.tees || "", par: [...(c.par || DEFAULT_PAR)], si: [...(c.si || DEFAULT_SI)], ...(c.yards ? { yards: [...c.yards] } : {}) },
       assignTo: null,
     });
   }
@@ -336,7 +338,9 @@ export function CourseEditor({ editing, setDraft, inUse, started, onCancel, onSa
         <Nine key={label} label={label} start={start} draft={d} setHole={setHole} setDraft={setDraft} />
       ))}
 
-      <div style={{ fontSize: "13px", color: M, margin: "4px 0 12px" }}>Par {parTotal(d)}</div>
+      <div style={{ fontSize: "13px", color: M, margin: "4px 0 12px" }}>
+        Par {parTotal(d)}{yardsTotal(d) ? ` · ${yds(yardsTotal(d))}` : " · yards are optional"}
+      </div>
 
       {(v.errors.length > 0 || v.warnings.length > 0) && (
         <div style={{ display: "grid", gap: "6px", marginBottom: "14px" }} role="status">
@@ -358,8 +362,8 @@ export function CourseEditor({ editing, setDraft, inUse, started, onCancel, onSa
 
 // One nine: a box to type or paste the scorecard row, then the holes to check.
 function Nine({ label, start, draft, setHole, setDraft }) {
-  const [paste, setPaste] = useState({ par: "", si: "" });
-  const [err, setErr] = useState({ par: null, si: null });
+  const [paste, setPaste] = useState({ par: "", si: "", yards: "" });
+  const [err, setErr] = useState({ par: null, si: null, yards: null });
   const nine = (kind) => (draft[kind] || []).slice(start, start + 9);
   const bad = holeProblems(draft);
 
@@ -383,14 +387,17 @@ function Nine({ label, start, draft, setHole, setDraft }) {
     <div style={{ marginBottom: "18px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
         <Label>{label}</Label>
-        <span style={{ fontSize: "12px", color: M, fontWeight: 600 }}>Par {nine("par").reduce((a, b) => a + (Number(b) || 0), 0)}</span>
+        <span style={{ fontSize: "12px", color: M, fontWeight: 600 }}>
+          Par {nine("par").reduce((a, b) => a + (Number(b) || 0), 0)}
+          {nine("yards").some((y) => Number(y) > 0) && ` · ${yds(nine("yards").reduce((a, b) => a + (Number(b) || 0), 0))}`}
+        </span>
       </div>
       <div style={{ display: "grid", gap: "6px", marginBottom: "8px" }}>
-        {["par", "si"].map((kind) => (
+        {ROWS.map((kind) => (
           <div key={kind}>
             <input value={paste[kind]} onChange={(e) => apply(kind, e.target.value)}
-              placeholder={kind === "par" ? "Type or paste the par row: 4 4 3 5 …" : "Type or paste the stroke index row: 7 15 3 …"}
-              aria-label={`${label} ${kind === "par" ? "par" : "stroke index"} row`}
+              placeholder={PLACEHOLDER[kind]}
+              aria-label={`${label} ${ROW_NAME[kind]} row`}
               style={{ ...inputStyle, fontSize: "13px", padding: "8px 10px" }} />
             {err[kind] && <div style={{ fontSize: "12px", color: R, marginTop: "3px" }}>{err[kind]}</div>}
           </div>
@@ -400,20 +407,33 @@ function Nine({ label, start, draft, setHole, setDraft }) {
         <div />
         {Array.from({ length: 9 }, (_, i) => <div key={i} style={{ textAlign: "center", fontSize: "11px", color: M, fontWeight: 600 }}>{start + i + 1}</div>)}
       </div>
-      {["par", "si"].map((kind) => (
-        <div key={kind} style={{ ...grid, marginTop: "4px" }}>
-          <div style={{ fontSize: "11px", fontWeight: 700, color: GOLD }}>{kind === "par" ? "Par" : "SI"}</div>
-          {nine(kind).map((n, i) => (
-            <input key={i} value={n ?? ""} onChange={(e) => setHole(kind, start + i, e.target.value)} inputMode="numeric"
-              aria-label={`Hole ${start + i + 1} ${kind === "par" ? "par" : "stroke index"}`}
-              aria-invalid={bad[kind].has(start + i) || undefined}
-              style={bad[kind].has(start + i) ? { ...holeInput, borderColor: R, background: "rgba(176,32,32,.07)", color: R, fontWeight: 700 } : holeInput} />
-          ))}
-        </div>
-      ))}
+      {ROWS.map((kind) => {
+        // Yards are three digits in a box sized for one, so they're set smaller.
+        const base = kind === "yards" ? { ...holeInput, fontSize: "12px", padding: "8px 0", letterSpacing: "-0.02em" } : holeInput;
+        const cells = Array.from({ length: 9 }, (_, i) => (draft[kind] || [])[start + i]);
+        return (
+          <div key={kind} style={{ ...grid, marginTop: "4px" }}>
+            <div style={{ fontSize: "11px", fontWeight: 700, color: GOLD }}>{kind === "par" ? "Par" : kind === "si" ? "SI" : "Yds"}</div>
+            {cells.map((n, i) => (
+              <input key={i} value={n ?? ""} onChange={(e) => setHole(kind, start + i, e.target.value)} inputMode="numeric"
+                aria-label={`Hole ${start + i + 1} ${ROW_NAME[kind]}`}
+                aria-invalid={bad[kind].has(start + i) || undefined}
+                style={bad[kind].has(start + i) ? { ...base, borderColor: R, background: "rgba(176,32,32,.07)", color: R, fontWeight: 700 } : base} />
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
+
+const ROWS = ["par", "si", "yards"];
+const ROW_NAME = { par: "par", si: "stroke index", yards: "yards" };
+const PLACEHOLDER = {
+  par: "Type or paste the par row: 4 4 3 5 …",
+  si: "Type or paste the stroke index row: 7 15 3 …",
+  yards: "Yards, if you have them: 375 565 200 … (optional)",
+};
 
 function Field({ label, span, children }) {
   return <label style={{ display: "block", gridColumn: span ? "1 / -1" : undefined }}><Label>{label}</Label><div style={{ marginTop: "5px" }}>{children}</div></label>;

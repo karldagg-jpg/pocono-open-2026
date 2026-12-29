@@ -103,3 +103,37 @@ describe("Course editor", () => {
     expect(html).toMatch(/keeps the version it started with/);
   });
 });
+
+describe("Courses — yards", () => {
+  const editor = (draft) => text(
+    <CourseEditor editing={{ id: "__new__", draft, assignTo: null }} setDraft={noop} inUse={[]} started={[]} onCancel={noop} onSave={noop} />,
+  );
+  const good = { course: "Mid Pines", tees: "Ross", slope: 138, rating: 72.3, par: [...DEFAULT_PAR], si: [...DEFAULT_SI] };
+  const YDS = [375, 185, 405, 295, 465, 475, 385, 175, 325, 495, 155, 395, 215, 355, 535, 425, 365, 405];
+
+  it("offers an optional yards row on each nine", () => {
+    const t = editor(good);
+    expect(t).toMatch(/Par 72 · yards are optional/);
+    expect(renderToStaticMarkup(<CourseEditor editing={{ id: "__new__", draft: good, assignTo: null }} setDraft={noop} inUse={[]} started={[]} onCancel={noop} onSave={noop} />))
+      .toMatch(/aria-label="Front nine yards row"/);
+  });
+
+  it("totals the yards by nine and for the card", () => {
+    const t = editor({ ...good, yards: YDS });
+    expect(t).toMatch(/Par 36 · 3,085 yds/);
+    expect(t).toMatch(/Par 72 · 6,430 yds/);
+  });
+
+  it("blocks saving half a yards row, and says which holes", () => {
+    const y = [...YDS]; y[12] = "";
+    const html = renderToStaticMarkup(<CourseEditor editing={{ id: "__new__", draft: { ...good, yards: y }, assignTo: null }} setDraft={noop} inUse={[]} started={[]} onCancel={noop} onSave={noop} />);
+    expect(html).toMatch(/Yards are missing on hole 13/);
+    expect(html).toMatch(/disabled/);
+    expect(html).toMatch(/aria-label="Hole 13 yards" aria-invalid="true"/);
+  });
+
+  it("shows a course's yards in the library list", () => {
+    const lib = { ...LIB, c_mp: { name: "Mid Pines · Ross", course: "Mid Pines", tees: "Ross", slope: 138, rating: 72.3, par: [...DEFAULT_PAR], si: [...DEFAULT_SI], yards: YDS } };
+    expect(screen(archive.event, lib)).toMatch(/Ross Par 72 · 72.3 \/ 138 · 6,430 yds/);
+  });
+});

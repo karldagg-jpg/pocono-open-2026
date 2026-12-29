@@ -29,7 +29,7 @@ describe("Scoring on course", () => {
 
   it("shows the hole big, with a way on", () => {
     const t = render();
-    expect(t).toMatch(/Hole 1 Par 4 · SI 13/);
+    expect(t).toMatch(/Hole 1 Par 4 · 13th hardest/);
     expect(t).toMatch(/Next: hole 2 →/);
   });
 

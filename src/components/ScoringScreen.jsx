@@ -13,6 +13,8 @@ import { firstOpenHole, autoAdvanceAction, holeComplete, holesDone } from "../li
 import { applyFields, ctpResultFields, ctpClearFields } from "../lib/fieldPatch";
 import { signOffStatus, groupKey, signFields, unsignFields, roundGroups } from "../lib/signOff";
 import SyncMarker from "./SyncMarker";
+import FieldStrip from "./FieldStrip";
+import { holeInfo, withLibraryYards } from "../lib/holeInfo";
 
 const LOST_BALL_SECS = 180;
 
@@ -191,7 +193,9 @@ function LostBallTimer() {
   );
 }
 
-export default function ScoringScreen({ event, saveEvent, library, canLock = true, onCourse: onCourseProp, setOnCourse: setOnCourseProp, readOnly = false }) {
+// meId (optional): who's holding the phone, for "your row" in the field strip.
+// Left out, the strip asks once and remembers, as the Board does.
+export default function ScoringScreen({ event, saveEvent, library, canLock = true, onCourse: onCourseProp, setOnCourse: setOnCourseProp, readOnly = false, meId = null }) {
   const { players = [], courses: eventCourses = {}, rounds = {}, pairings = {}, games = {} } = event;
   const courses = coursesFor(event, library);
   // Which round and group this phone keeps the card for. Remembered, because
@@ -227,7 +231,9 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   }
 
   const round = rounds[activeRound] || {};
-  const course = courses[round.courseId || activeRound];
+  // A weekend copy taken before the library had yards borrows them, for the
+  // hole line only — yards never change a score.
+  const course = withLibraryYards(courses[round.courseId || activeRound], library?.[round.courseId || activeRound]);
   const scores = round.scores || {};
 
   const groupsObj = pairings[activeRound] || {};
@@ -438,6 +444,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
 
   const par = course?.par?.[activeHole] || 4;
   const si = course?.si?.[activeHole] || (activeHole + 1);
+  const info = holeInfo(course, activeHole);
   // Archived: the scores show, but the buttons don't take taps.
   const lockedStyle = readOnly ? { pointerEvents: "none", opacity: 0.6 } : {};
 
@@ -585,7 +592,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
             </div>
             {holeNav(9, 18)}
             <div style={{ marginTop: "8px", fontSize: "11px", color: M, textAlign: "center" }}>
-              Hole {activeHole + 1} &nbsp;·&nbsp; Par {par} &nbsp;·&nbsp; SI {si}
+              {info.text} · SI {si}
             </div>
           </div>
           </>)}
@@ -597,7 +604,8 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                 style={{ ...holeStep, opacity: activeHole === 0 ? 0.35 : 1 }}>‹</button>
               <div style={{ flex: 1, textAlign: "center" }}>
                 <div style={{ fontSize: "30px", fontWeight: 800, color: CREAM, lineHeight: 1.05, fontVariantNumeric: "tabular-nums" }}>Hole {activeHole + 1}</div>
-                <div style={{ fontSize: "15px", color: M, fontWeight: 600, marginTop: "2px" }}>Par {par} · SI {si}</div>
+                {/* One line, never two: at 360px this column is ~230px wide. */}
+                <div style={{ fontSize: "14px", color: M, fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{info.short}</div>
               </div>
               <button onClick={() => goHole(activeHole + 1)} disabled={activeHole === 17} aria-label="Next hole"
                 style={{ ...holeStep, opacity: activeHole === 17 ? 0.35 : 1 }}>›</button>
@@ -848,6 +856,11 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
               </button>
             );
           })()}
+
+          {/* Where everyone stands. Not on an archived weekend — nothing's in play. */}
+          {onCourse && !readOnly && (
+            <FieldStrip event={event} library={library} roundId={activeRound} groupIds={groupIds} meId={meId} />
+          )}
 
           {/* Signing the card, once the group's card is complete. */}
           {event.requireSignOff && (() => {

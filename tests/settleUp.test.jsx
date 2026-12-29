@@ -107,9 +107,18 @@ describe("sharing the recap", () => {
     expect(winnings(archive.event, { archived: true })).toMatch(/Share the recap/);
   });
 
-  it("doesn't offer it mid-weekend", () => {
+  it("mid-weekend, offers the rounds that are finished but not the weekend", () => {
     const e = JSON.parse(JSON.stringify(archive.event));
     for (const s of Object.values(e.rounds[3].scores)) s[17] = 0;
+    const t = winnings(e);
+    expect(t).toMatch(/Round 1/);
+    expect(t).toMatch(/Share the recap of round 2/);
+    expect(t).not.toMatch(/Whole weekend/);
+  });
+
+  it("offers nothing before any round is finished", () => {
+    const e = JSON.parse(JSON.stringify(archive.event));
+    for (const r of [1, 2, 3]) for (const s of Object.values(e.rounds[r].scores)) s[17] = 0;
     expect(winnings(e)).not.toMatch(/Share the recap/);
   });
 });
