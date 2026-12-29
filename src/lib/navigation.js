@@ -12,7 +12,7 @@
 export const SECTIONS = [
   { id: "home",  label: "Home",  screens: ["home"] },
   { id: "score", label: "Score", screens: ["scoring"] },
-  { id: "board", label: "Board", screens: ["live", "scatts"] },
+  { id: "board", label: "Board", screens: ["live", "scatts", "bestball"] },
   // Settle up lives inside Winnings.
   { id: "money", label: "Money", screens: ["winnings"] },
   // More is a menu rather than a row of tabs: it collects everything else.
@@ -37,7 +37,7 @@ export const MORE_GROUPS = [
 export const LABELS = {
   home: "Home", more: "More",
   scoring: "Scoring",
-  live: "Board", scatts: "Scats",
+  live: "Board", scatts: "Scats", bestball: "Best ball",
   winnings: "Money", record: "Record",
   thursday: "Thursday", sixies: "Sixies", casual: "Casual", replay: "Replay",
   organize: "Setup", setup: "Players", courses: "Courses", games: "Pots and buy-in", pairings: "Groups",
@@ -64,11 +64,11 @@ export function sectionOf(name) {
   return (SECTIONS.find((s) => s.screens.includes(screen)) || SECTIONS[0]).id;
 }
 
-/** The tabs across the top of a section (none for More, which is a menu). */
+/** The tabs across the top of a section (none for More, which is a menu). `hide` leaves out games not being played. */
 export function sectionTabs(sectionId, opts = {}) {
   const s = SECTIONS.find((x) => x.id === sectionId);
   if (!s || s.id === "more") return [];
-  return s.screens.filter((sc) => visible(sc, opts));
+  return s.screens.filter((sc) => visible(sc, opts) && !opts.hide?.includes(sc));
 }
 
 /** What tapping a section in the bottom bar opens. */

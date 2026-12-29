@@ -213,7 +213,7 @@ function After({ event, library, me, onGo }) {
   const money = myMoney(event, library, me.id);
   const last = previousRound(event, library, null);
   const recap = roundRecap(event, library, last, me.id);
-  const from = money ? [["Scats", money.scatts], ["Low net", money.lowNet], ["Closest to the pin", money.ctp], ["Hole in one", money.hio], ["Birdie pool", money.birdie]]
+  const from = money ? [["Scats", money.scatts], ["Low net", money.lowNet], ["Best ball", money.bestBall], ["Closest to the pin", money.ctp], ["Hole in one", money.hio], ["Birdie pool", money.birdie]]
     .filter(([, v]) => v > 0).map(([label, v]) => `${label} ${moneyText(v)}`).join(" · ") : "";
   return (
     <>

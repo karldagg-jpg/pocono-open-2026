@@ -36,6 +36,13 @@ export function resetGames(games, ids = null) {
       const total = Object.values(pbr).reduce((t, v) => t + (Number(v) || 0), 0);
       out.scatts.potByRound = splitAcrossRounds(total, ids);
     }
+    // Best ball keeps its total, on every day but the last.
+    const bb = out.bestBall?.potByRound;
+    if (bb && Object.keys(bb).map(Number).sort((a, b) => a - b).join() !== [...ids].join()) {
+      const total = Object.values(bb).reduce((t, v) => t + (Number(v) || 0), 0);
+      const days = ids.length > 1 ? ids.slice(0, -1) : ids;
+      out.bestBall.potByRound = { ...Object.fromEntries(ids.map((r) => [r, 0])), ...splitAcrossRounds(total, days) };
+    }
     const bp = out.birdiePool;
     if (bp && typeof bp === "object") {
       const next = { enabled: bp.enabled };

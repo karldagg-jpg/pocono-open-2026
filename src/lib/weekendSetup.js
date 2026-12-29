@@ -64,11 +64,12 @@ export function suggestPots(event, { players = null } = {}) {
     lowNet: Math.round(cur.lowNet * scale),
     ctp: Math.round(cur.ctp * scale),
     hio: Math.round(cur.hio * scale),
+    ...(cur.bestBall ? { bestBall: Math.round(cur.bestBall * scale) } : {}),
   };
   // Rounding each pot on its own lands a dollar or two off the target, and a
   // suggestion that doesn't balance is no use — it's the whole point. Push the
   // remainder into the largest pot, where it's least noticeable.
-  const drift = target - (out.scatts + out.lowNet + out.ctp + out.hio);
+  const drift = target - (out.scatts + out.lowNet + out.ctp + out.hio + (out.bestBall || 0));
   if (drift) {
     const biggest = ["scatts", "lowNet", "hio", "ctp"].reduce((a, b) => (out[b] > out[a] ? b : a));
     out[biggest] += drift;

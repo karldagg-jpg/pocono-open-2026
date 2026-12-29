@@ -7,7 +7,7 @@ import { formatDay, isIsoDate } from "../lib/weather";
 import { roundTitle, roundShort } from "../lib/setupPage";
 import { METHODS, methodOf, strokesPreview, shortCourse } from "../lib/hcpMethod";
 import {
-  POTS, moneyPlan, gapText, dollars, parseDollars, isOn, scatsByRound, scatsFields, potFields, gameOnFields,
+  POTS, moneyPlan, gapText, dollars, parseDollars, isOn, scatsByRound, scatsFields, bestBallByRound, bestBallFields, potFields, gameOnFields,
   splitEvenlyFields, birdiePool, birdiePoolFields, toggleOutFields, ctpHoleFields, ctpWinnerFields, buyInOpensOn,
 } from "../lib/moneyPlan";
 import { useSaver } from "../lib/useSaver";
@@ -78,7 +78,21 @@ export default function GamesScreen({ event, saveEvent, library, onGo = null, ar
               </div>
             </div>
           )}
-          {POTS.filter((p) => p.id !== "scatts" && isOn(event, p.id)).map((p) => (
+          {isOn(event, "bestBall") && (
+            <div style={{ paddingBottom: "8px" }}>
+              <Row label="Team best ball" sub="Each group is a team. $0 means it isn't played that day" right={dollars(plan.pots.bestBall)} />
+              <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(ids.length, 3)}, 1fr)`, gap: "8px" }}>
+                {ids.map((r) => (
+                  <div key={r}>
+                    <div style={{ fontSize: "13px", color: M, marginBottom: "3px" }}>{roundShort(event, r)}</div>
+                    <Dollars label={`Team best ball, ${roundTitle(event, r)}`} value={bestBallByRound(event)[r]} style={{ width: "100%" }}
+                      onSave={(v) => save((e) => bestBallFields(e, { [r]: v }), `${roundTitle(event, r)} best ball: ${dollars(v)}`)} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {POTS.filter((p) => p.id !== "scatts" && p.id !== "bestBall" && isOn(event, p.id)).map((p) => (
             <MoneyRow key={p.id} label={p.label} value={plan.pots[p.id]} onSave={(v) => save((e) => potFields(e, p.id, v), `${p.label}: ${dollars(v)}`)} />
           ))}
           <MoneyRow label="Trip extras" sub={plan.extras && plan.players ? `About ${dollars(plan.extras / plan.players)} a player` : "Part of the buy-in, not a pot"} value={plan.extras}

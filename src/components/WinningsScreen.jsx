@@ -4,7 +4,7 @@ import { settleWeekend, settlementTransfers } from "../lib/settlement";
 import { withCourses } from "../lib/myTrip";
 import { moneyPhase, roundFinished } from "../lib/moneyPhase";
 import {
-  potList, potStates, stillToPlay, wonSoFar, scatsText, wonFrom, winners, yourSettlement,
+  potList, potStates, stillToPlay, wonSoFar, soFarText, wonFrom, winners, yourSettlement,
   buyInsMarked, theBooks, progressText, dollars, count, birdiePoolOn, roundName,
 } from "../lib/moneyView";
 import { roundIds } from "../lib/rounds";
@@ -87,16 +87,16 @@ function During({ event, ev, library, meId, today, canManage, weekendLabel }) {
       <Sub>{progressText(ev, { today })}</Sub>
       {me ? (
         <Hero title="You’ve won" amount={dollars(me.won)}>
-          {me.won > 0 ? scatsText(ev, me.scats) : left > 0 ? `${dollars(left)} still to play for` : null}
+          {me.won > 0 ? soFarText(ev, me) : left > 0 ? `${dollars(left)} still to play for` : null}
         </Hero>
       ) : left > 0 && <Hero title="Still to play for" amount={dollars(left)} />}
 
       <Card title="Won so far">
         {ahead.map((r, i) => (
           <Row key={r.player.id} first={!i} name={r.player.name} you={r === me} value={dollars(r.won)}
-            sub={count(r.scats.reduce((t, s) => t + s.n, 0), "scat")} />
+            sub={[r.scats.length > 0 && count(r.scats.reduce((t, s) => t + s.n, 0), "scat"), r.bestBall > 0 && `Best ball ${dollars(r.bestBall)}`].filter(Boolean).join(" · ")} />
         ))}
-        {ahead.length === 0 && <Fine>{someDone ? "No scats won yet." : "Scats pay out when each round finishes."}</Fine>}
+        {ahead.length === 0 && <Fine>{someDone ? "Nothing won yet." : "Each day pays out when its round finishes."}</Fine>}
         {rest.length > 0 && (
           <>
             <More open={showRest} onClick={() => setShowRest(!showRest)}>

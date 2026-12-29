@@ -35,8 +35,9 @@ describe("sections", () => {
   });
 
   it("puts Board · Scats across the top of Board, and leaves Money on its own", () => {
-    expect(sectionTabs("board")).toEqual(["live", "scatts"]);
-    expect(sectionTabs("board").map((s) => LABELS[s])).toEqual(["Board", "Scats"]);
+    expect(sectionTabs("board")).toEqual(["live", "scatts", "bestball"]);
+    expect(sectionTabs("board", { hide: ["bestball"] })).toEqual(["live", "scatts"]);
+    expect(sectionTabs("board").map((s) => LABELS[s])).toEqual(["Board", "Scats", "Best ball"]);
     expect(sectionTabs("money")).toEqual(["winnings"]);
   });
 

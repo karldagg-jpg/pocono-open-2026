@@ -44,9 +44,10 @@ describe("bottom bar", () => {
 });
 
 describe("section tabs", () => {
-  it("shows Board · Scats in Board", () => {
+  it("shows Board · Scats in Board, with Best ball when it's played", () => {
     const s = renderToStaticMarkup(<SectionTabs screen="scatts" onGo={noop} />);
-    expect(text(<SectionTabs screen="scatts" onGo={noop} />)).toBe("Board Scats");
+    expect(text(<SectionTabs screen="scatts" onGo={noop} />)).toBe("Board Scats Best ball");
+    expect(text(<SectionTabs screen="scatts" onGo={noop} hide={["bestball"]} />)).toBe("Board Scats");
     expect(s).toMatch(/aria-selected="true"[^>]*>Scats</);
   });
 

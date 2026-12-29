@@ -9,6 +9,7 @@ import { roundStarted } from "./courses.js";
 import { settleWeekend, totalPots, totalWon, tripExtras } from "./settlement.js";
 import { roundDate, weekday, isoDay } from "./myTrip.js";
 import { roundFinished } from "./moneyPhase.js";
+import { bestBallRound, bestBallRounds, bestBallPot, teamName } from "./bestBall.js";
 
 const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
 export const dollars = (n) => `$${Math.abs(Number(n) || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -41,6 +42,7 @@ export function potList(event) {
   const rows = [
     { key: "scats", name: "Scats", pot: pots.scatts, how: `Win a hole outright.${byRound.length ? ` ${byRound.join(", ")}` : ""}` },
     { key: "lowNet", name: "Low net", pot: pots.lowNet, how: `Best net total over ${over}.${places > 1 ? ` Top ${places} paid` : ""}` },
+    { key: "bestBall", name: "Team best ball", pot: pots.bestBall, how: `Your group's best two net scores a hole. ${bestBallRounds(event).map((r) => `${dollars(bestBallPot(event, r))} ${roundName(event, r, { short: true })}`).join(", ")}` },
     { key: "ctp", name: "Closest to the pin", pot: pots.ctp, how: "On the marked par 3s" },
     { key: "hio", name: "Hole in one", pot: g.hio?.enabled ? pots.hio : 0, how: "Any ace, any round" },
   ].filter((r) => r.pot > 0);
@@ -109,6 +111,15 @@ export function potStates(event, { today = new Date(), over = false } = {}) {
     }
   }
 
+  for (const roundId of bestBallRounds(event)) {
+    const r = bestBallRound(event, roundId);
+    const base = { key: "bestBall", roundId, label: `${roundName(event, roundId)} best ball`, pot: r.pot, done: finished.has(roundId) };
+    const lead = r.teams.filter((t) => t.place === 1);
+    const paid = sum(Object.values(r.share), (v) => v);
+    if (!base.done) out.push(state({ ...base, soFar: lead.length === 1 ? `${teamName(lead[0])} lead` : lead.length ? `${lead.length} teams tied` : "" }));
+    else out.push(state(r.winners.length ? { ...base, paid, rounding: paid - r.pot } : { ...base, unwon: r.pot }));
+  }
+
   const pots = totalPots(event);
   if (pots.lowNet) {
     const ln = calcLowNet(event);
@@ -143,14 +154,17 @@ export function stillToPlay(states) {
 /**
  * Who has won what so far, best first. Only pots that can't move any more, so
  * nobody's number ever goes down. The birdie pool waits for the last round.
- * → [{ player, won, scats: [{ roundId, n, each, amount }] }]
+ * → [{ player, won, bestBall, scats: [{ roundId, n, each, amount }] }]
  */
 export function wonSoFar(event, { today = new Date() } = {}) {
-  const done = roundIds(event).filter((r) => roundFinished(event, r, { today })).map((r) => roundScats(event, r)).filter(Boolean);
+  const over = roundIds(event).filter((r) => roundFinished(event, r, { today }));
+  const done = over.map((r) => roundScats(event, r)).filter(Boolean);
+  const teams = over.map((r) => bestBallRound(event, r)).filter(Boolean);
   return gamblingPlayers(event).map((player) => {
     const scats = done.filter((r) => r.holeWinners[player.id])
       .map((r) => ({ roundId: r.roundId, n: r.holeWinners[player.id], each: r.scattValue, amount: r.paid[player.id] }));
-    return { player, scats, won: sum(scats, (s) => s.amount) };
+    const bestBall = sum(teams, (t) => t.share[player.id]);
+    return { player, scats, bestBall, won: sum(scats, (s) => s.amount) + bestBall };
   }).sort((a, b) => b.won - a.won || a.player.name.localeCompare(b.player.name));
 }
 
@@ -163,9 +177,14 @@ export function scatsText(event, scats) {
   return s.n === 1 ? "1 scat" : `${s.n} scats${each * s.n === s.amount ? ` at ${dollars(each)} each` : ""}`;
 }
 
+/** What a player has won mid-weekend: "2 scats at $20 each · Best ball $25". */
+export function soFarText(event, row) {
+  return [scatsText(event, row.scats), row.bestBall > 0 && `Best ball ${dollars(row.bestBall)}`].filter(Boolean).join(" · ");
+}
+
 /** Where a player's winnings came from: "Scats $140 · Low net $50, less $8 in the birdie pool". */
 export function wonFrom(row) {
-  const from = [["Scats", row.scatts], ["Low net", row.lowNet], ["Closest to the pin", row.ctp], ["Hole in one", row.hio], ["Birdie pool", row.birdie]]
+  const from = [["Scats", row.scatts], ["Low net", row.lowNet], ["Best ball", row.bestBall], ["Closest to the pin", row.ctp], ["Hole in one", row.hio], ["Birdie pool", row.birdie]]
     .filter(([, v]) => v > 0).map(([k, v]) => `${k} ${dollars(v)}`).join(" · ");
   return from && row.birdie < 0 ? `${from}, less ${dollars(row.birdie)} in the birdie pool` : from;
 }

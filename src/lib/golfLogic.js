@@ -1,6 +1,7 @@
 import { playersAtRound } from "./handicapLock.js";
 import { roundIds, roundCount } from "./rounds.js";
 import { balancedGroupSizes } from "./pairings.js";
+import { bestBallOn, calcBestBall } from "./bestBall.js";
 
 // ── Handicap ──────────────────────────────────────────────────────────────────
 export function courseHandicap(index, slope, rating, totalPar) {
@@ -369,8 +370,15 @@ export function calcWinnings(event) {
     });
   }
 
+  // Only there when the game is on, so older weekends read exactly as before.
+  if (bestBallOn(event)) {
+    const won = calcBestBall(event);
+    players.forEach(p => { winnings[p.id].bestBall = won[p.id] || 0; });
+  }
+
   players.forEach(p => {
-    if (winnings[p.id]) winnings[p.id].total = winnings[p.id].scatts + winnings[p.id].lowNet + winnings[p.id].ctp + winnings[p.id].hio;
+    const w = winnings[p.id];
+    if (w) w.total = w.scatts + w.lowNet + w.ctp + w.hio + (w.bestBall || 0);
   });
 
   return winnings;

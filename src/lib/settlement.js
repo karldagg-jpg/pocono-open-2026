@@ -7,6 +7,7 @@
 // reconciliation rather than hiding it: if the pots don't add up to the money
 // collected, that gap is shown instead of being quietly absorbed.
 import { calcWinnings, calcBirdiePool, gamblingPlayers, birdiePoolPlayers } from "./golfLogic.js";
+import { bestBallPot, bestBallRounds } from "./bestBall.js";
 
 /** Total of every configured pot, which is what the buy-ins are meant to fund. */
 export function totalPots(event) {
@@ -19,7 +20,8 @@ export function totalPots(event) {
     lowNet: Number(g.lowNet?.pot) || 0,
     ctp: Number(g.ctp?.pot) || 0,
     hio: Number(g.hio?.pot) || 0,
-    get total() { return this.scatts + this.lowNet + this.ctp + this.hio; },
+    bestBall: bestBallRounds(event).reduce((s, r) => s + bestBallPot(event, r), 0),
+    get total() { return this.scatts + this.lowNet + this.ctp + this.hio + this.bestBall; },
   };
 }
 
@@ -124,6 +126,7 @@ export function settleWeekend(event) {
       lowNet: w.lowNet || 0,
       ctp: w.ctp || 0,
       hio: w.hio || 0,
+      bestBall: w.bestBall || 0,
       birdie,
       won,
       net: won - staked,
@@ -133,7 +136,7 @@ export function settleWeekend(event) {
   const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
   const pots = totalPots(ev);
   const collected = sum("staked");
-  const paidOut = rows.reduce((s, r) => s + r.scatts + r.lowNet + r.ctp + r.hio, 0);
+  const paidOut = rows.reduce((s, r) => s + r.scatts + r.lowNet + r.ctp + r.hio + r.bestBall, 0);
 
   return {
     rows,

@@ -4,6 +4,8 @@ import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN
 import { BG, CREAM, GOLD, M, R, FB, FD } from "./constants/theme";
 import ScoringScreen from "./components/ScoringScreen";
 import ScattsScreen from "./components/ScattsScreen";
+import BestBallScreen from "./components/BestBallScreen";
+import { bestBallRounds } from "./lib/bestBall";
 import WinningsScreen from "./components/WinningsScreen";
 import ThursdayScreen from "./components/ThursdayScreen";
 import LiveScreen from "./components/LiveScreen";
@@ -51,7 +53,7 @@ const NewWeekendScreen = lazyScreen(() => import("./components/NewWeekendScreen"
 // tests/nav.test.js checks every screen here can be reached from it.
 const SCREENS = [
   "home", "more",
-  "live", "scoring", "scatts", "winnings", "replay",
+  "live", "scoring", "scatts", "bestball", "winnings", "replay",
   "organize", "advanced", "games", "pairings", "courses", "setup",
   "thursday", "sixies", "casual", "record",
   "tripinfo", "buyins", "indexreq",
@@ -70,7 +72,7 @@ const DEFAULT_EVENT = {
 };
 
 // Screens anyone can open. The rest need a PIN — see src/lib/pins.js.
-const READ_ONLY_SCREENS = ["home", "more", "live", "scatts", "winnings", "casual", "record", "replay"];
+const READ_ONLY_SCREENS = ["home", "more", "live", "scatts", "bestball", "winnings", "casual", "record", "replay"];
 
 export default function App() {
   const [screen, setScreenState] = useState("home");
@@ -310,7 +312,7 @@ export default function App() {
         </div>
       )}
 
-      {!fullScreen && !newWeekendOpen && <SectionTabs screen={screen} onGo={go} />}
+      {!fullScreen && !newWeekendOpen && <SectionTabs screen={screen} onGo={go} hide={bestBallRounds(event).length ? [] : ["bestball"]} />}
       {!fullScreen && !newWeekendOpen && <BackLink screen={screen} onGo={go} />}
 
       <div style={{ paddingBottom: fullScreen ? 0 : "calc(76px + env(safe-area-inset-bottom))" }}>
@@ -377,6 +379,7 @@ export default function App() {
           {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} library={library} round={setupRound} archived={readOnly} />}
           {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={gated ? organizer : authed || !eventPin} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
             meId={loadMe(weekendId, event?.players || [])} />}
+          {screen === "bestball"    && <BestBallScreen    event={event} library={library} meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
           {screen === "live"        && <LiveScreen        event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} startView={boardView} />}
           {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)}

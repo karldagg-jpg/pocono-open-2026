@@ -231,7 +231,7 @@ export function myMoney(event, library, playerId, { soFar = false, today = new D
   const row = settleWeekend(ev).rows.find((r) => r.player.id === playerId);
   if (!row) return null;
   const won = soFar ? (wonSoFar(ev, { today }).find((w) => w.player.id === playerId)?.won || 0) : row.won;
-  return { won, staked: row.staked, net: row.net, playing: row.playing, scatts: row.scatts, lowNet: row.lowNet, ctp: row.ctp, hio: row.hio, birdie: row.birdie };
+  return { won, staked: row.staked, net: row.net, playing: row.playing, scatts: row.scatts, lowNet: row.lowNet, ctp: row.ctp, hio: row.hio, bestBall: row.bestBall, birdie: row.birdie };
 }
 
 /** The round before this one that has scores, for the recap. */

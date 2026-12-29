@@ -66,8 +66,8 @@ export function BottomNav({ screen, onGo, badge = {} }) {
 
 // The tabs inside a section, across the top. Scrolls sideways rather than
 // wrapping onto more rows.
-export function SectionTabs({ screen, onGo }) {
-  const tabs = sectionTabs(sectionOf(screen));
+export function SectionTabs({ screen, onGo, hide = [] }) {
+  const tabs = sectionTabs(sectionOf(screen), { hide });
   if (tabs.length < 2) return null;
   return (
     <div role="tablist" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", padding: "10px 14px 4px", maxWidth: "900px", margin: "0 auto" }}>

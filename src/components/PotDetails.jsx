@@ -2,6 +2,8 @@ import { CREAM, M } from "../constants/theme";
 import { calcLowNet, calcCTP, calcHIOBonus, calcBirdiePool, birdiePoolPlayers } from "../lib/golfLogic";
 import { roundIds } from "../lib/rounds";
 import { roundScats, roundName, dollars, count, birdiePoolOn } from "../lib/moneyView";
+import { bestBallRound, bestBallRounds, teamName } from "../lib/bestBall";
+import { toParText } from "../lib/myTrip";
 import { Card, Row, Fine } from "./moneyUi";
 
 const TYPE = { hio: "ace", eagle: "eagle", birdie: "birdie" };
@@ -27,6 +29,7 @@ export default function PotDetails({ event }) {
     .sort((a, b) => b.n - a.n);
 
   const scats = ids.map((r) => roundScats(event, r)).filter(Boolean);
+  const balls = bestBallRounds(event).map((r) => bestBallRound(event, r));
   return (
     <>
       {scats.length > 0 && (
@@ -47,6 +50,14 @@ export default function PotDetails({ event }) {
               <Row key={r.player.id} first={!i && !j} name={`${group.length > 1 ? "T" : ""}${place} ${r.player.name}`}
                 sub={`${r.total} net`} value={dollars(ln.payouts[r.player.id])} />
             )))}
+        </Card>
+      )}
+
+      {balls.length > 0 && (
+        <Card title="Team best ball">
+          {balls.flatMap((b, i) => (b.winners.length ? b.winners.map((t, j) => (
+            <Row key={`${b.roundId}-${t.index}`} first={!i && !j} name={`${roundName(event, b.roundId)} ${toParText(t.toPar)}`} sub={teamName(t)} value={`${dollars(b.share[t.players[0].id])} each`} />
+          )) : [<Row key={b.roundId} first={!i} name={roundName(event, b.roundId)} sub="No team finished" />]))}
         </Card>
       )}
 
