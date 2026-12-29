@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useState } from "react";
+import { CREAM, M, FB } from "../constants/theme";
+import { roundDays, weatherRows, placesToFetch, fetchForecast, todayIso } from "../lib/weather";
+import { Card } from "./organizerUi";
+
+// The forecast for each round, at that round's course. Quiet when there's
+// nothing to say: no start date, or the trip is over, and it renders nothing;
+// too far out, or no signal, and it says so in one line. It never throws.
+export default function WeatherCard({ event, library = {}, fetchImpl, today: todayProp }) {
+  const today = todayProp || todayIso();
+  const days = useMemo(() => roundDays(event, library), [event, library]);
+  const places = useMemo(() => placesToFetch(days, today), [days, today]);
+  const placeKeys = places.map((p) => p.key).join("|");
+  const [forecasts, setForecasts] = useState({});
+  const [failed, setFailed] = useState({});
+
+  useEffect(() => {
+    let live = true;
+    for (const { key, coords } of places) {
+      fetchForecast(coords, fetchImpl ? { fetchImpl } : undefined)
+        .then((data) => { if (live) setForecasts((f) => ({ ...f, [key]: data })); })
+        .catch(() => { if (live) setFailed((f) => ({ ...f, [key]: true })); });
+    }
+    return () => { live = false; };
+    // placeKeys stands for places: refetch only when the places change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeKeys]);
+
+  return <WeatherView rows={weatherRows(days, { today, forecasts, failed })} />;
+}
+
+/** The card itself, from rows already worked out — what the tests render. */
+export function WeatherView({ rows }) {
+  const shown = (rows || []).filter((r) => r.kind !== "past");
+  if (!shown.length) return null;
+  const allSoon = shown.every((r) => r.kind === "soon");
+  const allFailed = shown.every((r) => r.kind === "failed");
+
+  return (
+    <Card title="Weather">
+      {allSoon ? (
+        <Quiet>Forecast from {shown[0].fromLabel}.</Quiet>
+      ) : allFailed ? (
+        <Quiet>Forecast unavailable right now.</Quiet>
+      ) : (
+        <div style={{ display: "grid", gap: "10px" }}>
+          {shown.map((r) => (
+            <div key={r.roundId} style={{ display: "flex", gap: "12px", alignItems: "baseline", fontFamily: FB }}>
+              <div style={{ width: "92px", flexShrink: 0 }}>
+                <div style={{ fontSize: "13.5px", fontWeight: 700, color: CREAM }}>{r.day}</div>
+                <div style={{ fontSize: "11.5px", color: M }}>Round {r.roundId}</div>
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                {r.courseName && <div style={{ fontSize: "12px", color: M, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.courseName}</div>}
+                <RowBody r={r} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function RowBody({ r }) {
+  switch (r.kind) {
+    case "ready":
+      return (
+        <div style={{ fontSize: "14px", color: CREAM }}>
+          {r.forecast.summary && <strong>{r.forecast.summary}</strong>}
+          {r.forecast.summary && r.line ? " · " : ""}
+          <span style={{ fontVariantNumeric: "tabular-nums" }}>{r.line}</span>
+        </div>
+      );
+    case "soon": return <Quiet>Forecast from {r.fromLabel}</Quiet>;
+    case "loading": return <Quiet>Getting the forecast…</Quiet>;
+    case "nocourse": return <Quiet>No course set yet</Quiet>;
+    case "noplace": return <Quiet>No forecast for this course</Quiet>;
+    default: return <Quiet>Forecast unavailable</Quiet>;
+  }
+}
+
+function Quiet({ children }) {
+  return <div style={{ fontSize: "13px", color: M }}>{children}</div>;
+}
