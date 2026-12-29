@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { CARD, CARD2, CREAM, G, GO, GOLD, M, R, FD, FB } from "../constants/theme";
+import { CARD, CARD2, CREAM, G, GO, GOLD, M, FD, FB } from "../constants/theme";
 import { fetchWeekends } from "../firebase/client";
 import { playedWeekends, careerTable, weekendWinners, headToHead } from "../lib/allTime";
 
-const money = (n) => (n === 0 ? "$0" : `${n < 0 ? "−" : "+"}$${Math.abs(n).toLocaleString()}`);
+const signed = (n) => (n === 0 ? "$0" : `${n < 0 ? "−" : "+"}$${Math.abs(n).toLocaleString("en-US")}`);
 
 // The trip's history: who's won, who's up over the years, the best rounds, and
 // how any two players compare on the rounds they both played.
@@ -62,26 +62,8 @@ export default function RecordScreen({ event, library = {}, weekendIndex = {}, w
             })}
           </div>
 
-          <Label>All-time money</Label>
-          <div style={{ background: CARD, border: "1px solid #d8ddd8", borderRadius: "12px", margin: "8px 0 24px", overflow: "hidden" }}>
-            {table.map((r, i) => (
-              <div key={r.key} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", borderTop: i ? "1px solid #eef0eb" : "none" }}>
-                <div style={{ width: "22px", fontSize: "13px", fontWeight: 700, color: GOLD, fontVariantNumeric: "tabular-nums" }}>{i + 1}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "15px", fontWeight: 600, color: CREAM }}>
-                    {r.name}{r.wins > 0 && <span style={{ color: GO }} aria-label={`${r.wins} win${r.wins === 1 ? "" : "s"}`}> {"🏆".repeat(Math.min(r.wins, 5))}</span>}
-                  </div>
-                  <div style={{ fontSize: "12px", color: M, fontVariantNumeric: "tabular-nums" }}>
-                    {r.weekends} weekend{r.weekends === 1 ? "" : "s"} · {r.rounds} rounds
-                    {r.bestGross && <> · best {r.bestGross.score}</>}
-                    {r.birdies > 0 && <> · {r.birdies} birdie{r.birdies === 1 ? "" : "s"}</>}
-                    {r.eagles > 0 && <> · {r.eagles} eagle{r.eagles === 1 ? "" : "s"}</>}
-                  </div>
-                </div>
-                <div style={{ fontSize: "16px", fontWeight: 800, fontVariantNumeric: "tabular-nums", color: r.net > 0 ? G : r.net < 0 ? R : M }}>{money(r.net)}</div>
-              </div>
-            ))}
-          </div>
+          <Label>All-time winnings</Label>
+          <AllTimeWinnings table={table} />
 
           {table.length > 1 && (
             <>
@@ -113,6 +95,38 @@ export default function RecordScreen({ event, library = {}, weekendIndex = {}, w
         </>
       )}
     </div>
+  );
+}
+
+/** Everyone's winnings over the years, most first. Net after buy-ins on a tap. */
+export function AllTimeWinnings({ table, startNet = false }) {
+  const [net, setNet] = useState(startNet);
+  return (
+    <>
+      <div style={{ background: CARD, border: "1px solid #d8ddd8", borderRadius: "12px", margin: "8px 0 4px", overflow: "hidden" }}>
+        {table.map((r, i) => (
+          <div key={r.key} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", borderTop: i ? "1px solid #eef0eb" : "none" }}>
+            <div style={{ width: "22px", fontSize: "13px", fontWeight: 700, color: GOLD, fontVariantNumeric: "tabular-nums" }}>{i + 1}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: "15px", fontWeight: 600, color: CREAM }}>
+                {r.name}{r.wins > 0 && <span style={{ color: GO }} aria-label={`${r.wins} win${r.wins === 1 ? "" : "s"}`}> {"🏆".repeat(Math.min(r.wins, 5))}</span>}
+              </div>
+              <div style={{ fontSize: "12px", color: M, fontVariantNumeric: "tabular-nums" }}>
+                {r.weekends} weekend{r.weekends === 1 ? "" : "s"} · {r.rounds} rounds
+                {r.bestGross && <> · best {r.bestGross.score}</>}
+                {r.birdies > 0 && <> · {r.birdies} birdie{r.birdies === 1 ? "" : "s"}</>}
+                {r.eagles > 0 && <> · {r.eagles} eagle{r.eagles === 1 ? "" : "s"}</>}
+              </div>
+            </div>
+            <div style={{ fontSize: "16px", fontWeight: net ? 500 : 800, fontVariantNumeric: "tabular-nums", color: net ? M : r.won > 0 ? G : M }}>{net ? signed(r.net) : `$${r.won.toLocaleString("en-US")}`}</div>
+          </div>
+        ))}
+      </div>
+      <button onClick={() => setNet(!net)} aria-pressed={net}
+        style={{ display: "block", minHeight: "40px", margin: "0 0 16px", border: "none", background: "transparent", padding: "4px 2px", color: M, fontFamily: FB, fontSize: "13px", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "3px" }}>
+        {net ? "Show total won" : "Show net after buy-ins"}
+      </button>
+    </>
   );
 }
 

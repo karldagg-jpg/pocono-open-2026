@@ -4,7 +4,7 @@
 // played the same round. Players are matched across weekends by id (New
 // Weekend carries them over), falling back to the name.
 import { calcLeaderboard, getEffectiveHcp } from "./golfLogic.js";
-import { settleWeekend } from "./settlement.js";
+import { settleWeekend, totalWon } from "./settlement.js";
 import { playersAtRound } from "./handicapLock.js";
 import { coursesFor } from "./courses.js";
 import { roundIds, roundCount } from "./rounds.js";
@@ -66,14 +66,15 @@ export function weekendWinners(w) {
 const keyOf = (p) => String(p.id ?? p.name);
 
 /**
- * The career table, money first.
- * → [{ key, name, weekends, rounds, net, wins, birdies, eagles, bestGross, bestNet }]
+ * The career table, most won first.
+ * won: everything they've won. net: that, less buy-ins and birdie-pool losses.
+ * → [{ key, name, weekends, rounds, won, net, wins, birdies, eagles, bestGross, bestNet }]
  */
 export function careerTable(weekends) {
   const people = new Map();
   const get = (p) => {
     const k = keyOf(p);
-    if (!people.has(k)) people.set(k, { key: k, name: p.name, weekends: 0, rounds: 0, net: 0, wins: 0, birdies: 0, eagles: 0, bestGross: null, bestNet: null });
+    if (!people.has(k)) people.set(k, { key: k, name: p.name, weekends: 0, rounds: 0, won: 0, net: 0, wins: 0, birdies: 0, eagles: 0, bestGross: null, bestNet: null });
     const row = people.get(k);
     row.name = p.name;                     // the latest weekend's spelling wins
     return row;
@@ -89,6 +90,7 @@ export function careerTable(weekends) {
       if (!played.has(String(row.player.id))) continue;   // on the roster but never played
       const c = get(row.player);
       c.weekends++;
+      c.won += totalWon(row);
       c.net += row.net;
     }
     for (const id of weekendWinners(w).ids) {
@@ -107,7 +109,7 @@ export function careerTable(weekends) {
     if (!c.bestNet || r.net < c.bestNet.score) c.bestNet = { ...where, score: r.net };
   }
 
-  return [...people.values()].sort((a, b) => b.net - a.net || b.wins - a.wins || a.name.localeCompare(b.name));
+  return [...people.values()].sort((a, b) => b.won - a.won || b.net - a.net || b.wins - a.wins || a.name.localeCompare(b.name));
 }
 
 /**

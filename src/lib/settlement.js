@@ -23,6 +23,23 @@ export function totalPots(event) {
   };
 }
 
+/**
+ * Dollars set aside from the buy-ins that aren't in any pot. Accounted for,
+ * but never played for or paid out.
+ */
+export function tripExtras(event) {
+  return Math.max(0, Number(event?.tripExtras) || 0);
+}
+
+/**
+ * What a player won, pots and birdie pool together, the same number the
+ * settle-up starts from. Someone who lost more in the birdie pool than they
+ * won elsewhere shows as zero here; the difference is in what they settle.
+ */
+export function totalWon(row) {
+  return Math.max(0, row.won);
+}
+
 /** Opt-out ids that no longer match a player — stale entries worth surfacing. */
 export function staleOptOuts(event) {
   const ids = new Set((event?.players || []).map(p => p.id));
@@ -130,7 +147,11 @@ export function settleWeekend(event) {
       // Money taken that no pot accounts for — usually food, tips or a pot not
       // yet configured. Shown rather than absorbed so it can be explained.
       unallocated: collected - pots.total,
-      // Payouts drifting from the pot total, normally rounding on scat values.
+      // The part of that set aside on purpose, and what's left unexplained.
+      tripExtras: tripExtras(ev),
+      unaccounted: collected - pots.total - tripExtras(ev),
+      // Payouts against the pot total. Mid-weekend this is mostly money still
+      // to be played for, not rounding: theBooks in moneyView.js splits it up.
       payoutDrift: paidOut - pots.total,
     },
     staleOptOuts: staleOptOuts(ev),

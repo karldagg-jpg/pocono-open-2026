@@ -7,24 +7,26 @@ const money = (n) => `$${Number(n).toLocaleString(undefined, { maximumFractionDi
 // Settling up when one person holds the money: one line per player, what the
 // bank pays them or collects from them. Everyone sees the amounts; only the
 // bank can tick lines off as they're settled.
-export default function BankSettle({ plan, signOff, archived = false, onToggle = null }) {
-  const [open, setOpen] = useState(!archived);
+export default function BankSettle({ plan, signOff, archived = false, startOpen = !archived, marked = null, extras = 0, onToggle = null }) {
+  const [open, setOpen] = useState(startOpen);
   if (!plan.banker || !plan.lines.length) return null;
   const waiting = signOff && !signOff.settled;
   const bank = plan.banker.name;
+  const partIn = !!marked && !marked.none && !marked.all;
 
   return (
-    <div style={{ padding: "10px 14px" }}>
+    <div style={{ padding: "8px 0 4px" }}>
       <button onClick={() => setOpen(!open)} aria-expanded={open}
-        style={{ border: "none", background: "transparent", color: GOLD, fontFamily: FB, fontSize: "14px", fontWeight: 700, cursor: "pointer", padding: 0 }}>
+        style={{ border: "none", background: "transparent", color: GOLD, fontFamily: FB, fontSize: "14px", fontWeight: 700, cursor: "pointer", padding: 0, minHeight: "36px", textAlign: "left" }}>
         {open ? "Hide" : "Show"} settling up with {bank} · {plan.done} of {plan.toDo} done
       </button>
 
       {open && (
         <div style={{ marginTop: "10px", display: "grid", gap: "8px" }}>
           <div style={{ fontSize: "13px", color: M, lineHeight: 1.5 }}>
-            {bank} holds the {money(plan.totals.collected)} in buy-ins: pays out {money(plan.totals.payOut)}
-            {plan.totals.collect > 0 && <>, collects {money(plan.totals.collect)}</>}, and is left with {money(plan.totals.keeps)}.
+            {/* The amounts count every buy-in as in, so say so while some aren't ticked. */}
+            {partIn && <>{marked.marked} of {marked.of} buy-ins are marked paid. Once they’re all in, </>}{bank} holds the {money(plan.totals.collected)} in buy-ins: pays out {money(plan.totals.payOut)}
+            {plan.totals.collect > 0 && <>, collects {money(plan.totals.collect)}</>}, and is left with {money(plan.totals.keeps)}{extras > 0 && <>, including {money(extras)} of trip extras</>}.
           </div>
 
           {waiting && <Provisional signOff={signOff} />}

@@ -361,7 +361,8 @@ export default function App() {
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
           {screen === "live"        && <LiveScreen        event={event} library={library} weekendLabel={weekendLabel} />}
           {screen === "leaderboard" && <LeaderboardScreen event={event} library={library} />}
-          {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)} />}
+          {screen === "winnings"    && <WinningsScreen    event={event} library={library} archived={curArchived} saveEvent={save} weekendLabel={weekendLabel} canAct={!readOnly && (!gated || organizer)}
+            canManage={canManage} meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "games"       && <GamesScreen       event={event} saveEvent={save} library={library} />}
           {screen === "replay"      && <ReplayScreen      event={event} library={library} />}
           {screen === "thursday"    && <ThursdayScreen    event={event} saveEvent={save} />}
