@@ -27,7 +27,7 @@ import MyIndexCard from "./components/MyIndexCard";
 import TripInfoScreen from "./components/TripInfoScreen";
 import BuyInScreen from "./components/BuyInScreen";
 import IndexRequestsScreen from "./components/IndexRequestsScreen";
-import { loadMe } from "./lib/myTrip";
+import { loadMe, saveMe } from "./lib/myTrip";
 import { BottomNav, SectionTabs, SaveStatus, MoreMenu, BackLink } from "./components/AppNav";
 import { ORGANIZER_SCREENS, UNLOCK_SCREEN, isFullScreen, currentScreen } from "./lib/navigation";
 import { withDeletes } from "./lib/undo";
@@ -98,6 +98,7 @@ export default function App() {
   const [pinError, setPinError] = useState("");
   const [weekendId, setWeekendId] = useState(() => getActiveWeekendId());
   const [weekendIndex, setWeekendIndex] = useState({});
+  const [pickedMe, setPickedMe] = useState(null);   // { weekendId, id }, chosen on Scoring
   const [library, setLibrary] = useState({});
   const [loaded, setLoaded] = useState(false);   // the weekend's data has arrived
   // Who's signed in: an anonymous golfer, or an organizer by email.
@@ -223,6 +224,10 @@ export default function App() {
   const needsPin = !gated && pinNeeded(event, pins, screen, READ_ONLY_SCREENS);
   const scoringPinWorks = !!event.scorePin && SCORE_SCREENS.includes(screen);
   const canManage = gated ? organizer : authed;
+  // Who can score a group that isn't theirs. With no organizer PIN nobody is
+  // known to be the organizer, so it's nobody: a phone let in by a PIN that has
+  // since been taken off doesn't count.
+  const scoresAnyGroup = gated ? organizer : authed && !!eventPin;
   // Whether More lists the setup screens. Same gate as opening them: signed-in
   // organizer, the PIN, or — with neither set up — open to everyone, as before.
   const organizerTools = canManage || (!gated && !eventPin);
@@ -288,6 +293,13 @@ export default function App() {
   // Unarchive it from More to change it.
   const readOnly = curArchived;
   const save = readOnly ? IGNORE_SAVE : saveEvent;
+
+  // Who this phone belongs to, as Home asks it. A pick made on Scoring is also
+  // kept here, so a phone that can't save it (private mode) can still score.
+  const players = event?.players || [];
+  const meId = loadMe(weekendId, players)
+    ?? players.find((p) => pickedMe?.weekendId === weekendId && String(p.id) === String(pickedMe.id))?.id ?? null;
+  const pickMe = (id) => { saveMe(weekendId, id); setPickedMe({ weekendId, id }); };
 
   const weekendLabel = (weekendIndex[weekendId] || {}).label;
 
@@ -378,7 +390,7 @@ export default function App() {
           {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} round={setupRound} archived={readOnly} />}
           {screen === "pairings"    && <PairingsScreen    event={event} saveEvent={save} library={library} round={setupRound} archived={readOnly} />}
           {screen === "scoring"     && <ScoringScreen     event={event} saveEvent={save} library={library} canLock={gated ? organizer : authed || !eventPin} onCourse={onCourse} setOnCourse={setOnCourse} readOnly={readOnly}
-            meId={loadMe(weekendId, event?.players || [])} />}
+            meId={meId} onPickMe={pickMe} organizer={scoresAnyGroup} />}
           {screen === "bestball"    && <BestBallScreen    event={event} library={library} meId={loadMe(weekendId, event?.players || [])} />}
           {screen === "scatts"      && <ScattsScreen      event={event} library={library} />}
           {screen === "live"        && <LiveScreen        event={event} library={library} weekendId={weekendId} weekendLabel={weekendLabel} startView={boardView} />}

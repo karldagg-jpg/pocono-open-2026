@@ -12,6 +12,7 @@ import { pendingWrites } from "../lib/pendingWrites";
 import { firstOpenHole, autoAdvanceAction, holeComplete, holesDone } from "../lib/scoringFlow";
 import { applyFields, ctpResultFields, ctpClearFields } from "../lib/fieldPatch";
 import { signOffStatus, groupKey, signFields, unsignFields, roundGroups } from "../lib/signOff";
+import { scoringAccess, canScoreGroup, myGroupIndex } from "../lib/scoringRights";
 import SyncMarker from "./SyncMarker";
 import FieldStrip from "./FieldStrip";
 import { holeInfo, withLibraryYards } from "../lib/holeInfo";
@@ -193,9 +194,11 @@ function LostBallTimer() {
   );
 }
 
-// meId (optional): who's holding the phone, for "your row" in the field strip.
-// Left out, the strip asks once and remembers, as the Board does.
-export default function ScoringScreen({ event, saveEvent, library, canLock = true, onCourse: onCourseProp, setOnCourse: setOnCourseProp, readOnly = false, meId = null }) {
+// meId: who's holding the phone. They can score the group they're in for the
+// round and look at the others (lib/scoringRights.js). null means the phone
+// hasn't said yet; onPickMe(id) is called when it does.
+// organizer: can score any group.
+export default function ScoringScreen({ event, saveEvent, library, canLock = true, onCourse: onCourseProp, setOnCourse: setOnCourseProp, readOnly = false, meId = null, onPickMe = null, organizer = false }) {
   const { players = [], courses: eventCourses = {}, rounds = {}, pairings = {}, games = {} } = event;
   const courses = coursesFor(event, library);
   // Which round and group this phone keeps the card for. Remembered, because
@@ -203,7 +206,11 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   // drop them back on Group 1, hole 1.
   const remembered = (() => { try { return JSON.parse(localStorage.getItem("pocono:scoring") || "{}"); } catch { return {}; } })();
   const [activeRound, setActiveRound] = useState(() => (roundIds(event).includes(remembered.round) ? remembered.round : roundIds(event)[0]));
-  const [activeGroup, setActiveGroup] = useState(() => (Number.isInteger(remembered.group) ? remembered.group : 0));
+  // The phone's own group for the round, unless they've gone to look at another.
+  const [pickedGroup, setPickedGroup] = useState(() => (Number.isInteger(remembered.group) ? remembered.group : 0));
+  const [ownGroup, setOwnGroup] = useState(true);
+  const myGroup = myGroupIndex(event, activeRound, meId);
+  const activeGroup = ownGroup && myGroup >= 0 ? myGroup : pickedGroup;
   const [activeHole, setActiveHole] = useState(0); // 0-indexed
   const [showSetup, setShowSetup] = useState(false);       // on course: round/group/holes panel
   const [advancedFrom, setAdvancedFrom] = useState(null);  // hole we just moved on from
@@ -246,8 +253,24 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   // Resolved against the round's handicap lock, so the strokes shown on the tee
   // are the strokes the scats and low net will actually be settled on.
   const groupPlayers = playersAtRound(event, activeRound,
-    (groups[activeGroup] || groups[0] || []).map((id) => players.find((p) => p.id === id)).filter(Boolean));
+    (groups[activeGroup] || groups[0] || []).map((id) => players.find((p) => String(p.id) === String(id))).filter(Boolean));
   const groupIds = groupPlayers.map((p) => p.id);
+  const shownGroup = groups[activeGroup] ? activeGroup : 0;
+
+  // Whose card this is to keep. Every save below checks canScore for itself, so
+  // a control that slipped through still couldn't change another group's card.
+  const who = { meId, organizer, readOnly };
+  const access = scoringAccess(event, activeRound, shownGroup, who);
+  const canScore = canScoreGroup(event, activeRound, shownGroup, who);
+  function goRound(r) { setActiveRound(r); setOwnGroup(true); }
+  function goGroup(gi) { setPickedGroup(gi); setOwnGroup(gi === myGroup); }
+  function pickMe(value) {
+    const p = players.find((x) => String(x.id) === String(value));
+    if (!p) return;
+    setPickedGroup(shownGroup);   // not in a group: stay on the one they're looking at
+    setOwnGroup(true);
+    onPickMe(p.id);
+  }
 
   // Open on the first hole this group hasn't finished, not hole 1.
   useEffect(() => {
@@ -277,7 +300,8 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   const hcpLock = lockStatus(event, activeRound);
 
   async function setScore(pid, holeIdx, val) {
-    if (readOnly) return;   // an archived weekend's scores are the record
+    // Another group's card, or an archived weekend's: the scores are theirs.
+    if (!canScore || !groupIds.includes(pid)) return;
     const v = parseInt(val);
     const playerScores = [...(scores[pid] || Array(18).fill(0))];
     playerScores[holeIdx] = isNaN(v) || v < 0 ? 0 : v;
@@ -353,6 +377,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   const ctpLog = games?.ctp?.log?.[activeRound]?.[activeHole] || [];
 
   function saveCTP(winnerId, distance) {
+    if (!canScore) return;
     const ctp = games?.ctp || {};
     const player = players.find(p => p.id === winnerId);
     const logEntry = { name: player?.name || "?", distance, ts: Date.now() };
@@ -365,13 +390,14 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   }
 
   function clearCTP() {
+    if (!canScore) return;
     const f = ctpClearFields(activeRound, activeHole);
     saveEvent(applyFields(event, f), f);
     setCtpFt(""); setCtpIn(""); setShowCtpLog(false);
   }
 
   async function setRoundCourseHandler(cId) {
-    if (readOnly) return;
+    if (!canScore) return;
     saveEvent({
       ...event,
       rounds: { ...rounds, [activeRound]: { ...round, courseId: cId } },
@@ -447,6 +473,12 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
   const info = holeInfo(course, activeHole);
   // Archived: the scores show, but the buttons don't take taps.
   const lockedStyle = readOnly ? { pointerEvents: "none", opacity: 0.6 } : {};
+  // Someone else's card: the scores stay easy to read, only the buttons fade.
+  const offStyle = canScore ? {} : { opacity: 0.3, cursor: "default" };
+  const accessNote = (
+    <AccessNote access={access} players={players} onPickMe={onPickMe && pickMe}
+      onMyGroup={myGroup >= 0 && myGroup !== shownGroup ? () => goGroup(myGroup) : null} />
+  );
 
   return (
     <div style={{ maxWidth: "900px", margin: "0 auto", padding: "22px 14px", paddingBottom: "90px" }}>
@@ -463,7 +495,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
               fontFamily: FB, fontSize: "14px", fontWeight: 700, color: CREAM, cursor: "pointer", touchAction: "manipulation",
             }}>
             <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              R{activeRound} · {groups.length > 1 ? `Group ${(groups[activeGroup] ? activeGroup : 0) + 1}` : "Everyone"} · {holesDone(groupIds, scores)}/18
+              R{activeRound} · {groups.length > 1 ? `Group ${shownGroup + 1}` : "Everyone"} · {holesDone(groupIds, scores)}/18
             </span>
             <span aria-hidden style={{ color: M, fontSize: "11px" }}>{showSetup ? "▲" : "▼"}</span>
           </button>
@@ -490,7 +522,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
       <div className="round-tabs">
         {roundIds(event).map((r) => (
           <button key={r}
-            onClick={() => setActiveRound(r)}
+            onClick={() => goRound(r)}
             className={`round-tab${activeRound === r ? " active" : ""}`}>
             Round {r}
           </button>
@@ -504,7 +536,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
           <div style={{ fontSize: "12px", color: GO, marginBottom: "8px" }}>Select course for Round {activeRound}:</div>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             {Object.entries(courses).map(([cId, c]) => (
-              <button key={cId} onClick={() => setRoundCourseHandler(cId)} className="btn" style={{ padding: "7px 14px" }}>
+              <button key={cId} onClick={() => setRoundCourseHandler(cId)} disabled={!canScore} className="btn" style={{ padding: "7px 14px", ...offStyle }}>
                 {c.name || `Course ${cId}`}
               </button>
             ))}
@@ -573,14 +605,19 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
             <div style={{ display: "flex", gap: "6px", marginBottom: "14px" }}>
               {groups.map((g, gi) => (
                 <button key={gi}
-                  onClick={() => setActiveGroup(gi)}
-                  className={`round-tab${activeGroup === gi ? " active" : ""}`}>
+                  onClick={() => goGroup(gi)}
+                  className={`round-tab${shownGroup === gi ? " active" : ""}`}>
                   Group {gi + 1}
                 </button>
               ))}
             </div>
           )}
 
+          </>)}
+
+          {accessNote}
+
+          {(!onCourse || showSetup) && (<>
           {/* Hole navigation */}
           <div style={{ background: CARD, border: `1px solid #d0d8d0`, borderRadius: "12px", padding: "10px 12px", marginBottom: "14px" }}>
             <div style={{ fontSize: "10px", color: M, letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 600, marginBottom: "6px" }}>
@@ -631,7 +668,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                   <div style={{ fontSize: "13px", fontWeight: 700, color: CREAM }}>CTP — Hole {activeHole + 1}</div>
                   {ctpWinner
                     ? <div style={{ fontSize: "12px", color: G, fontWeight: 600 }}>{ctpWinner.name}{ctpSavedDist ? ` · ${ctpSavedDist}` : ""}</div>
-                    : <div style={{ fontSize: "11px", color: M }}>Enter distance then tap player</div>
+                    : <div style={{ fontSize: "11px", color: M }}>{canScore ? "Enter distance then tap player" : "No one yet"}</div>
                   }
                 </div>
                 <div style={{ display: "flex", gap: "6px" }}>
@@ -640,7 +677,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                       Log ({ctpLog.length}) {showCtpLog ? "▲" : "▼"}
                     </button>
                   )}
-                  {(ctpWinnerId != null || ctpLog.length > 0) && (
+                  {canScore && (ctpWinnerId != null || ctpLog.length > 0) && (
                     <button onClick={clearCTP} style={{ padding: "4px 10px", borderRadius: "6px", border: `1px solid ${R}44`, background: "transparent", color: R, fontSize: "11px", cursor: "pointer" }}>
                       Clear
                     </button>
@@ -648,6 +685,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                 </div>
               </div>
 
+              {canScore && (<>
               {/* Feet + inches inputs */}
               <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "12px" }}>
                 <span style={{ fontSize: "12px", color: M }}>Dist</span>
@@ -695,6 +733,8 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                   );
                 })}
               </div>
+
+              </>)}
 
               {/* Collapsible measurement log */}
               {showCtpLog && ctpLog.length > 0 && (
@@ -774,7 +814,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
               row each — the whole group and the hole strip fit in a glance,
               which is the layout PVGC settled on for the same reason. */}
           {onCourse && (
-            <div style={{ marginBottom: "16px", ...lockedStyle }} aria-disabled={readOnly || undefined}>
+            <div style={{ marginBottom: "16px", ...lockedStyle }} aria-disabled={!canScore || undefined}>
               {groupPlayers.map((p) => {
                 const chcp = getEffectiveHcp(p, course, useIndex);
                 const strokes = strokesOnHole(chcp, si);
@@ -799,32 +839,32 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", flexShrink: 0 }}>
-                      <button onClick={() => stepScore(p.id, activeHole, -1)}
+                      <button onClick={() => stepScore(p.id, activeHole, -1)} disabled={!canScore}
                         style={{
                           width: "44px", height: "52px", borderRadius: "9px 0 0 9px",
                           border: "1px solid #c8d0c8", borderRight: "none", background: "rgba(26,61,36,0.06)",
-                          color: CREAM, fontSize: "21px", cursor: "pointer", touchAction: "manipulation",
+                          color: CREAM, fontSize: "21px", cursor: "pointer", touchAction: "manipulation", ...offStyle,
                         }}>−</button>
                       <div onClick={() => !gross && setScore(p.id, activeHole, par)}
                         style={{
                           width: "54px", height: "52px",
                           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-                          border: gross ? "1px solid #c8d0c8" : `2px dashed ${G}88`,
-                          background: gross ? "rgba(26,61,36,0.06)" : `${G}15`,
-                          cursor: gross ? "default" : "pointer", touchAction: "manipulation",
+                          border: gross || !canScore ? "1px solid #c8d0c8" : `2px dashed ${G}88`,
+                          background: gross || !canScore ? "rgba(26,61,36,0.06)" : `${G}15`,
+                          cursor: gross || !canScore ? "default" : "pointer", touchAction: "manipulation",
                         }}>
-                        <span style={{ fontSize: gross ? "22px" : "13px", fontWeight: 800, lineHeight: 1, color: gross ? CREAM : G }}>
-                          {gross || "PAR"}
+                        <span style={{ fontSize: gross ? "22px" : "13px", fontWeight: 800, lineHeight: 1, color: gross ? CREAM : canScore ? G : M }}>
+                          {gross || (canScore ? "PAR" : "–")}
                         </span>
-                        <span style={{ fontSize: "10.5px", lineHeight: 1, marginTop: "3px", color: gross ? M : G, fontWeight: 600 }}>
+                        {(gross > 0 || canScore) && <span style={{ fontSize: "10.5px", lineHeight: 1, marginTop: "3px", color: gross ? M : G, fontWeight: 600 }}>
                           {gross ? scoreName(gross, par) : `tap = ${par}`}
-                        </span>
+                        </span>}
                       </div>
-                      <button onClick={() => stepScore(p.id, activeHole, +1)}
+                      <button onClick={() => stepScore(p.id, activeHole, +1)} disabled={!canScore}
                         style={{
                           width: "44px", height: "52px", borderRadius: "0 9px 9px 0",
                           border: "1px solid #c8d0c8", borderLeft: "none", background: "rgba(26,61,36,0.06)",
-                          color: CREAM, fontSize: "21px", cursor: "pointer", touchAction: "manipulation",
+                          color: CREAM, fontSize: "21px", cursor: "pointer", touchAction: "manipulation", ...offStyle,
                         }}>+</button>
                     </div>
 
@@ -859,7 +899,8 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
 
           {/* Where everyone stands. Not on an archived weekend — nothing's in play. */}
           {onCourse && !readOnly && (
-            <FieldStrip event={event} library={library} roundId={activeRound} groupIds={groupIds} meId={meId} />
+            <FieldStrip event={event} library={library} roundId={activeRound} groupIds={groupIds} meId={meId}
+              onPickMe={onPickMe && pickMe} ask={access !== "who" || !onPickMe} />
           )}
 
           {/* Signing the card, once the group's card is complete. */}
@@ -867,9 +908,10 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
             const st = signOffStatus(event, activeRound).find((g) => g.key === groupKey(groupIds));
             if (!st || !st.complete) return null;
             return (
-              <SignCard status={st} players={groupPlayers}
-                onSign={(byId) => { const f = signFields(event, activeRound, groupIds, byId); saveEvent(applyFields(event, f), f); }}
+              <SignCard key={`${st.key}|${meId}`} status={st} players={groupPlayers} meId={meId} canSign={canScore}
+                onSign={(byId) => { if (!canScore) return; const f = signFields(event, activeRound, groupIds, byId); saveEvent(applyFields(event, f), f); }}
                 onUnsign={() => {
+                  if (!canScore) return;
                   if (!window.confirm("Take back the signature on this card?")) return;
                   const f = unsignFields(activeRound, groupIds); saveEvent(applyFields(event, f), f);
                 }} />
@@ -878,7 +920,7 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
 
           {/* Player stepper cards — the roomier clubhouse layout */}
           {!onCourse && (
-          <div aria-disabled={readOnly || undefined} style={{
+          <div aria-disabled={!canScore || undefined} style={{
             display: "grid",
             gridTemplateColumns: groupPlayers.length <= 2 ? "1fr 1fr" : "repeat(auto-fill, minmax(180px, 1fr))",
             gap: "10px",
@@ -938,8 +980,8 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                     <div style={{ fontSize: "10px", color: M, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: "4px" }}>Gross</div>
                     <div className="stepper" style={{ width: "100%", overflow: !gross ? "visible" : "hidden" }}>
                       <button
-                        onClick={() => stepScore(p.id, activeHole, -1)}
-                        style={{ touchAction: "manipulation", borderRadius: !gross ? "8px 0 0 8px" : undefined }}>
+                        onClick={() => stepScore(p.id, activeHole, -1)} disabled={!canScore}
+                        style={{ ...offStyle, touchAction: "manipulation", borderRadius: !gross ? "8px 0 0 8px" : undefined }}>
                         −
                       </button>
                       <div
@@ -948,9 +990,9 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                           flex: 1, height: "52px",
                           display: "flex", flexDirection: "column",
                           alignItems: "center", justifyContent: "center", gap: "3px",
-                          cursor: !gross ? "pointer" : "default",
+                          cursor: !gross && canScore ? "pointer" : "default",
                           touchAction: "manipulation",
-                          background: !gross ? `${G}15` : "transparent",
+                          background: !gross && canScore ? `${G}15` : "transparent",
                           ...(gross ? {} : {
                             border: `2px dashed ${G}88`,
                             borderRadius: "4px",
@@ -958,7 +1000,9 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                             height: "52px",
                           }),
                         }}>
-                        {!gross ? (
+                        {!gross && !canScore ? (
+                          <span style={{ fontSize: "20px", fontWeight: 700, color: M }}>–</span>
+                        ) : !gross ? (
                           <>
                             <span style={{ fontSize: "13px", fontWeight: 700, color: G, lineHeight: 1 }}>PAR</span>
                             <span style={{ fontSize: "11px", color: G, opacity: 0.8, lineHeight: 1.4 }}>tap = {par}</span>
@@ -968,8 +1012,8 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
                         )}
                       </div>
                       <button
-                        onClick={() => stepScore(p.id, activeHole, 1)}
-                        style={{ touchAction: "manipulation", borderRadius: !gross ? "0 8px 8px 0" : undefined }}>
+                        onClick={() => stepScore(p.id, activeHole, 1)} disabled={!canScore}
+                        style={{ ...offStyle, touchAction: "manipulation", borderRadius: !gross ? "0 8px 8px 0" : undefined }}>
                         +
                       </button>
                     </div>
@@ -1151,9 +1195,12 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
           )}
         </>
       ) : (
-        <div style={{ textAlign: "center", color: M, padding: "40px 0", fontSize: "14px" }}>
-          Set up courses first, then assign a course to Round {activeRound}.
-        </div>
+        <>
+          {accessNote}
+          <div style={{ textAlign: "center", color: M, padding: "40px 0", fontSize: "14px" }}>
+            Set up courses first, then assign a course to Round {activeRound}.
+          </div>
+        </>
       )}
 
       <LostBallTimer />
@@ -1162,12 +1209,12 @@ export default function ScoringScreen({ event, saveEvent, library, canLock = tru
 }
 
 // ── Sign the card ────────────────────────────────────────────────────────────
-// Check the scores with the group, then one of you signs. Changing a score
+// Check the scores with the group, then one of you signs. Another group sees
+// where the card stands but can't sign it or take it back. Changing a score
 // afterwards drops the signature, and the money waits until it's signed again.
-function SignCard({ status, players, onSign, onUnsign }) {
-  const me = (() => { try { return localStorage.getItem("pocono:meId"); } catch { return null; } })();
-  const inGroup = players.some((p) => String(p.id) === String(me));
-  const [by, setBy] = useState(inGroup ? String(me) : String(players[0]?.id ?? ""));
+function SignCard({ status, players, meId, canSign, onSign, onUnsign }) {
+  const inGroup = players.some((p) => String(p.id) === String(meId));
+  const [by, setBy] = useState(inGroup ? String(meId) : String(players[0]?.id ?? ""));
   const when = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
   if (status.signed) {
@@ -1178,7 +1225,15 @@ function SignCard({ status, players, onSign, onUnsign }) {
           Card signed by <strong>{status.signed.byName}</strong>
           <span style={{ color: M }}> · {when(status.signed.at)}</span>
         </div>
-        <button onClick={onUnsign} style={{ border: "none", background: "transparent", color: M, fontFamily: FB, fontSize: "13px", textDecoration: "underline", cursor: "pointer" }}>Take back</button>
+        {canSign && <button onClick={onUnsign} style={{ border: "none", background: "transparent", color: M, fontFamily: FB, fontSize: "13px", textDecoration: "underline", cursor: "pointer" }}>Take back</button>}
+      </div>
+    );
+  }
+
+  if (!canSign) {
+    return (
+      <div role="status" style={{ background: CARD, border: "1px solid #d0d8d0", borderRadius: "12px", padding: "12px 14px", marginBottom: "16px", fontSize: "14px", color: M }}>
+        {status.stale ? "The card changed after it was signed." : "Card complete, not signed yet."}
       </div>
     );
   }
@@ -1201,6 +1256,37 @@ function SignCard({ status, players, onSign, onUnsign }) {
           Sign the card
         </button>
       </div>
+    </div>
+  );
+}
+
+// ── Whose card is this? ──────────────────────────────────────────────────────
+// Shown when the phone is looking at a card it doesn't keep: why the buttons
+// are off, and the way to a card it can score.
+function AccessNote({ access, players, onPickMe, onMyGroup }) {
+  const text = {
+    other: "Only this group can enter scores.",
+    who: "Only this group can enter scores.",
+    none: "You’re not in a group this round, so you can only look. The organizer can add you.",
+    organizer: "Scoring this group as the organizer.",
+  }[access];
+  if (!text) return null;
+  return (
+    <div role="status" style={{ display: "flex", gap: "10px", alignItems: "center", background: CARD, border: "1px solid #d0d8d0", borderRadius: "12px", padding: "10px 14px", marginBottom: "14px", fontSize: "14px", color: M, lineHeight: 1.4 }}>
+      <span style={{ flex: 1, minWidth: 0 }}>{text}</span>
+      {access === "who" && onPickMe && (
+        <select value="" onChange={(e) => onPickMe(e.target.value)} aria-label="Who are you?"
+          style={{ maxWidth: "55%", padding: "9px", borderRadius: "9px", border: `1px solid ${G}`, background: "#fff", fontFamily: FB, fontSize: "16px", fontWeight: 600, color: CREAM }}>
+          <option value="">Who are you?</option>
+          {[...players].sort((a, b) => String(a.name).localeCompare(String(b.name))).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      )}
+      {onMyGroup && (
+        <button onClick={onMyGroup}
+          style={{ flexShrink: 0, padding: "9px 12px", borderRadius: "9px", border: `1px solid ${G}`, background: "#fff", color: G, fontFamily: FB, fontSize: "14px", fontWeight: 700, whiteSpace: "nowrap", cursor: "pointer", touchAction: "manipulation" }}>
+          Go to my group
+        </button>
+      )}
     </div>
   );
 }

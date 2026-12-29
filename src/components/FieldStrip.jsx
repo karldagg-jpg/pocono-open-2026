@@ -12,7 +12,8 @@ function readMe() {
 // Where everyone stands in this round, under your scores on course. Your row
 // first, then the field best-first; swipe sideways for the rest. Below it, what
 // you'd take if the round stopped now. Hideable, and it stays hidden.
-export default function FieldStrip({ event, library, roundId, groupIds = [], meId: meIdProp = null }) {
+// ask: whether to ask who you are here, when the screen isn't already asking.
+export default function FieldStrip({ event, library, roundId, groupIds = [], meId: meIdProp = null, onPickMe = null, ask = true }) {
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(HIDE_KEY) === "0"; } catch { return false; } });
   const [pickedMe, setPickedMe] = useState(readMe);
   const players = event?.players || [];
@@ -24,6 +25,7 @@ export default function FieldStrip({ event, library, roundId, groupIds = [], meI
     setHidden(next);
   }
   function pickMe(v) {
+    if (onPickMe) { onPickMe(v); return; }
     const id = v ? Number(v) : null;
     try { id ? localStorage.setItem(ME_KEY, String(id)) : localStorage.removeItem(ME_KEY); } catch {}
     setPickedMe(id);
@@ -77,7 +79,7 @@ export default function FieldStrip({ event, library, roundId, groupIds = [], meI
           <div style={{ fontSize: "12px", color: M, marginTop: "2px" }}>Groups are on different holes, so it will move.</div>
         </div>
       )}
-      {meId == null && players.length > 0 && (
+      {ask && meId == null && players.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "8px", fontFamily: FB }}>
           <label htmlFor="fs-me" style={{ fontSize: "13px", color: M, flex: 1 }}>Pick your name to see where you stand</label>
           <select id="fs-me" value="" onChange={(e) => pickMe(e.target.value)}

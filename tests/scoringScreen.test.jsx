@@ -111,7 +111,7 @@ describe("an archived weekend is read-only", () => {
   });
 
   it("is untouched when the weekend is live", () => {
-    const html = renderToStaticMarkup(<ScoringScreen event={archive.event} library={archive.library} saveEvent={() => {}} onCourse setOnCourse={() => {}} />);
+    const html = renderToStaticMarkup(<ScoringScreen event={archive.event} library={archive.library} saveEvent={() => {}} onCourse setOnCourse={() => {}} meId={archive.event.pairings[1][0][0]} />);
     expect(html).not.toMatch(/This weekend is archived/);
     expect(html).not.toMatch(/aria-disabled/);
   });

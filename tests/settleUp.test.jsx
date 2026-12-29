@@ -64,7 +64,8 @@ describe("settling up", () => {
 });
 
 describe("signing the card on Scoring", () => {
-  const scoring = (e) => text(<ScoringScreen event={e} library={LIB} saveEvent={noop} />);
+  // Held by someone in round 1's first group, whose card it is to sign.
+  const scoring = (e) => text(<ScoringScreen event={e} library={LIB} saveEvent={noop} meId={e.pairings[1][0][0]} />);
 
   it("asks the group to sign a complete card", () => {
     expect(scoring(liveWeekend())).toMatch(/Card complete — sign it/);
