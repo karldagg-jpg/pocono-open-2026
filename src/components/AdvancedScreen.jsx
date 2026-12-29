@@ -41,11 +41,11 @@ export default function AdvancedScreen({ event, weekendLabel = "", archived = fa
         ) : (
           <SetupCard title="PINs">
             <PinRow first label="Organizer PIN" isSet={!!event.adminPin} onChange={(v) => changePin("admin", v)}
-              about={event.adminPin ? "Opens everything." : "Not set, so anyone with the link can change anything."}
+              about={event.adminPin ? "Opens setup and everything else." : "Not set, so anyone with the link can change anything."}
               clearNote={event.scorePin ? "Without it anyone can change anything. The scoring PIN goes too." : "Without it anyone can change anything."} />
             <PinRow label="Scoring PIN" isSet={!!event.scorePin} onChange={(v) => changePin("score", v)} off={!event.adminPin}
-              about={event.scorePin ? "Opens score entry and nothing else. Share this one." : event.adminPin ? "Not set, so scorers need the organizer PIN." : "Set the organizer PIN first."}
-              clearNote="Scorers will need the organizer PIN." />
+              about={event.scorePin ? "Opens score entry and nothing else. Share this one." : event.adminPin ? "Not set, so anyone with the link can keep score." : "Set the organizer PIN first."}
+              clearNote="Anyone with the link will be able to keep score." />
           </SetupCard>
         )}
       </Locked>

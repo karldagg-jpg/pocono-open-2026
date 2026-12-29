@@ -38,8 +38,11 @@ describe("the organizer PIN", () => {
     const known = rememberPin(none, "admin", "1111", store());
     for (const s of [...ORGANIZER_SCREENS, ...SCORE_SCREENS]) expect(pinNeeded(BOTH, known, s, OPEN)).toBe(false);
   });
-  it("is needed to score when there's no scoring PIN, as before", () => {
-    expect(pinNeeded(ONE, none, "scoring", OPEN)).toBe(true);
+  it("isn't needed to score, only to set up", () => {
+    for (const s of SCORE_SCREENS) expect(pinNeeded(ONE, none, s, OPEN), s).toBe(false);
+    for (const s of ORGANIZER_SCREENS) expect(pinNeeded(ONE, none, s, OPEN), s).toBe(true);
+    // ...unless a scoring PIN has been set.
+    for (const s of SCORE_SCREENS) expect(pinNeeded(BOTH, none, s, OPEN), s).toBe(true);
     expect(pinNeeded(ONE, none, "home", OPEN)).toBe(false);
     expect(pinLevel(ONE, "")).toBe(null);
     expect(pinLevel(ONE, "2222")).toBe(null);
@@ -89,6 +92,9 @@ describe("App wiring", () => {
     expect(APP).toMatch(/const needsPin = !gated && pinNeeded\(/);
     expect(APP).toMatch(/const canManage = gated \? organizer : authed;/);
     expect(APP).toMatch(/const authed = access\(event, pins\) === "admin";/);
+  });
+  it("lets anyone look back at the replay", () => {
+    expect(APP).toMatch(/READ_ONLY_SCREENS = \[[^\]]*"replay"/);
   });
   it("keeps the handicap lock for organizers", () => {
     expect(APP).toMatch(/canLock=\{gated \? organizer : authed \|\| !eventPin\}/);

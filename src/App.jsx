@@ -70,7 +70,7 @@ const DEFAULT_EVENT = {
 };
 
 // Screens anyone can open. The rest need a PIN — see src/lib/pins.js.
-const READ_ONLY_SCREENS = ["home", "more", "live", "scatts", "winnings", "casual", "record"];
+const READ_ONLY_SCREENS = ["home", "more", "live", "scatts", "winnings", "casual", "record", "replay"];
 
 export default function App() {
   const [screen, setScreenState] = useState("home");

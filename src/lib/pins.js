@@ -1,7 +1,7 @@
 // ── Two PINs ─────────────────────────────────────────────────────────────────
 // The organizer PIN (event.adminPin) opens everything. The scoring PIN
 // (event.scorePin) opens the screens where scores are entered and nothing else.
-// With no scoring PIN, the organizer PIN is needed to score, as it always was.
+// With no scoring PIN, anyone with the link can keep score.
 //
 // A phone remembers which PIN it was given, not just that it was let in. So a
 // phone that knows only the scoring PIN can never count as an organizer's, and
@@ -9,7 +9,7 @@
 //
 // None of this applies once organizers sign in by email (lib/organizers.js).
 
-/** Where scores are entered — all the scoring PIN opens. */
+/** Where scores are entered — open to everyone unless there's a scoring PIN. */
 export const SCORE_SCREENS = ["scoring", "thursday", "sixies"];
 
 const LEGACY = "po_authed";        // "true" on phones let in before there were two PINs
@@ -56,6 +56,7 @@ export function access(event, known) {
 /** Does this screen need a PIN this phone hasn't given? */
 export function pinNeeded(event, known, screen, openScreens = []) {
   if (!text(event?.adminPin) || openScreens.includes(screen)) return false;
+  if (SCORE_SCREENS.includes(screen) && !text(event?.scorePin)) return false;
   const a = access(event, known);
   return !(a === "admin" || (a === "score" && SCORE_SCREENS.includes(screen)));
 }
