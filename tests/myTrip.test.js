@@ -144,9 +144,9 @@ describe("your rounds", () => {
   it("gives Karl his strokes at Pinehurst, day by day", () => {
     const rs = myRounds(pinehurst, phLib, KARL);
     expect(rs.map((r) => [r.roundId, r.date, r.courseName, r.tees])).toEqual([
-      [1, "2027-05-21", "Southern Pines Golf Club", "Blue"],
-      [2, "2027-05-22", "Mid Pines Inn & Golf Club", "Ross"],
-      [3, "2027-05-23", "Tobacco Road Golf Club", "Disc"],
+      [1, "2027-05-21", "Southern Pines Golf Club", "White"],
+      [2, "2027-05-22", "Mid Pines Inn & Golf Club", "Regular"],
+      [3, "2027-05-23", "Tobacco Road Golf Club", "Disc/Plow"],
     ]);
     // The weekend plays off the rounded index, as Scoring does.
     const karl = pinehurst.players.find((p) => p.id === KARL);

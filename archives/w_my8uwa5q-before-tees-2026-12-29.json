@@ -1,0 +1,320 @@
+{
+  "rounds": {
+    "1": {
+      "courseId": "c_ph27_mid-pines-inn-golf-club_regular",
+      "scores": {
+        "1798563218720": [
+          6,
+          3,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "1798563336964": [
+          3,
+          3,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "1779124952633": [
+          5,
+          3,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "1779125012373": [
+          4,
+          3,
+          4,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "2": {
+      "scores": {},
+      "courseId": "c_ph27_mid-pines-inn-golf-club_ross"
+    },
+    "3": {
+      "scores": {},
+      "courseId": "c_ph27_tobacco-road-golf-club_disc"
+    }
+  },
+  "players": [
+    {
+      "name": "Karl",
+      "id": 1779124952633,
+      "hcpIndex": 10.3
+    },
+    {
+      "name": "Steve",
+      "hcpIndex": 14,
+      "id": 1779124961601
+    },
+    {
+      "hcpIndex": 17.8,
+      "id": 1779124972636,
+      "name": "Rob"
+    },
+    {
+      "id": 1779124999755,
+      "name": "Dan",
+      "hcpIndex": 20
+    },
+    {
+      "name": "Brian",
+      "id": 1779125012373,
+      "hcpIndex": 12
+    },
+    {
+      "name": "Scott",
+      "hcpIndex": 24.9,
+      "id": 1779125026425
+    },
+    {
+      "hcpIndex": 8.5,
+      "id": 1779125149870,
+      "name": "Jake"
+    },
+    {
+      "name": "JC",
+      "hcpIndex": 18,
+      "id": 1779125197008
+    },
+    {
+      "hcpIndex": 18,
+      "id": 1779125234028,
+      "name": "Chris"
+    },
+    {
+      "id": 1779125241645,
+      "hcpIndex": 18.9,
+      "name": "Mark"
+    },
+    {
+      "name": "Russ",
+      "id": 1785510047451,
+      "hcpIndex": 18
+    },
+    {
+      "hcpIndex": 12,
+      "name": "Eric",
+      "id": 1798563218720
+    },
+    {
+      "hcpIndex": 22,
+      "name": "Chuck",
+      "id": 1798563228205
+    },
+    {
+      "name": "Barry",
+      "id": 1798563249624,
+      "hcpIndex": 14
+    },
+    {
+      "name": "Jake H",
+      "id": 1798563279084,
+      "hcpIndex": 8
+    },
+    {
+      "id": 1798563336964,
+      "name": "Brett",
+      "hcpIndex": 16
+    }
+  ],
+  "pairings": {
+    "1": {
+      "0": [
+        1798563249624,
+        1798563228205,
+        1779125234028,
+        1785510047451
+      ],
+      "1": [
+        1779125026425,
+        1779125197008,
+        1779125149870,
+        1798563279084
+      ],
+      "2": [
+        1779124961601,
+        1779124972636,
+        1779124999755,
+        1779125241645
+      ],
+      "3": [
+        1779124952633,
+        1798563218720,
+        1779125012373,
+        1798563336964
+      ]
+    }
+  },
+  "courses": {
+    "c_ph27_mid-pines-inn-golf-club_regular": {
+      "slope": 136,
+      "tees": "Regular",
+      "course": "Mid Pines Inn & Golf Club",
+      "par": [
+        4,
+        3,
+        4,
+        4,
+        5,
+        5,
+        4,
+        3,
+        4,
+        5,
+        3,
+        4,
+        3,
+        4,
+        5,
+        4,
+        4,
+        4
+      ],
+      "rating": 70.4,
+      "name": "Mid Pines Inn & Golf Club · Regular",
+      "si": [
+        5,
+        15,
+        7,
+        13,
+        9,
+        1,
+        3,
+        17,
+        11,
+        2,
+        18,
+        8,
+        10,
+        16,
+        12,
+        6,
+        14,
+        4
+      ],
+      "yards": [
+        365,
+        165,
+        385,
+        285,
+        445,
+        465,
+        365,
+        155,
+        315,
+        485,
+        145,
+        365,
+        195,
+        345,
+        485,
+        385,
+        365,
+        385
+      ]
+    }
+  },
+  "name": "Pinehurst Invitational",
+  "requireSignOff": true,
+  "dates": "May 21–23, 2027",
+  "weekendBuyIn": 100,
+  "startDate": "2027-05-21",
+  "expectedPlayers": 12,
+  "games": {
+    "lowNet": {
+      "pot": 500,
+      "payoutPcts": [
+        50,
+        30,
+        20
+      ],
+      "enabled": true
+    },
+    "hio": {
+      "pot": 100,
+      "enabled": true
+    },
+    "birdiePool": {
+      "1": true,
+      "2": true,
+      "3": true,
+      "enabled": true
+    },
+    "scatts": {
+      "potByRound": {
+        "1": 100,
+        "2": 100,
+        "3": 300
+      },
+      "enabled": true,
+      "pot": 300
+    },
+    "useIndexHcp": true,
+    "ctp": {
+      "results": {},
+      "pot": 0,
+      "holes": {},
+      "enabled": true
+    }
+  },
+  "adminPin": "1234"
+}

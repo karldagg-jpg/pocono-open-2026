@@ -4,6 +4,7 @@ import { CARD2, CREAM, G, GO, GOLD, M, R, FD, FB } from "../constants/theme";
 import { roundIds, splitAcrossRounds, perRound } from "../lib/rounds";
 import { coursesFor } from "../lib/courses";
 import { applyFields, gamesSettingsFields } from "../lib/fieldPatch";
+import { METHODS, methodOf, useIndexFor, strokesPreview, shortCourse } from "../lib/hcpMethod";
 
 const GAME_KEYS = ["scatts", "lowNet", "ctp", "hio"];
 const GAME_LABELS = { scatts: "Scats / Skins", lowNet: "Low Net Tournament", ctp: "Closest to Pin", hio: "Hole in One Bonus" };
@@ -341,24 +342,9 @@ export default function GamesScreen({ event, saveEvent, library }) {
 
       {/* Handicap method */}
       <div className="card2" style={{ marginBottom: "16px" }}>
-        <div className="card-header">Handicap Method</div>
-        <div style={{ padding: "14px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "10px" }}>
-            <input type="checkbox" checked={useIndexHcp} onChange={e => setUseIndexHcp(e.target.checked)}
-              style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: G }} />
-            <div>
-              <div style={{ fontSize: "14px", color: useIndexHcp ? CREAM : M, fontWeight: useIndexHcp ? 600 : 400 }}>
-                Play off Index (recommended)
-              </div>
-              <div style={{ fontSize: "12px", color: M }}>
-                Use rounded handicap index directly — no slope/rating conversion
-              </div>
-            </div>
-          </div>
-          <div style={{ fontSize: "12px", color: M, paddingLeft: "28px" }}>
-            {useIndexHcp ? "OFF: use USGA course handicap (slope/rating formula)" : "ON: switch to index-direct for all scoring"}
-          </div>
-        </div>
+        <div className="card-header">Handicaps</div>
+        <HcpMethodPicker method={methodOf(useIndexHcp)} onChange={(m) => setUseIndexHcp(useIndexFor(m))}
+          players={players} rounds={ids.map((r) => ({ id: r, course: courses[event.rounds?.[r]?.courseId] || null }))} />
       </div>
 
       {/* Birdie Pool */}
@@ -423,6 +409,59 @@ export default function GamesScreen({ event, saveEvent, library }) {
       <button onClick={save} className="btn" style={{ width: "100%", padding: "13px", fontSize: "15px" }}>
         Save
       </button>
+    </div>
+  );
+}
+
+/** Course handicap or index — a two-way switch with what it does to a few players' strokes. */
+export function HcpMethodPicker({ method, onChange, players, rounds }) {
+  const rows = strokesPreview(players, rounds, method);
+  const current = METHODS.find((m) => m.id === method);
+  return (
+    <div style={{ padding: "14px" }}>
+      <div role="radiogroup" aria-label="Handicap method"
+        style={{ display: "flex", background: "rgba(0,0,0,0.05)", borderRadius: "10px", padding: "3px", gap: "3px" }}>
+        {METHODS.map((m) => {
+          const on = m.id === method;
+          return (
+            <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => onChange(m.id)}
+              style={{ flex: 1, padding: "9px 6px", border: "none", borderRadius: "8px", cursor: "pointer",
+                fontFamily: FB, fontSize: "14px", fontWeight: on ? 700 : 500,
+                background: on ? "#fff" : "transparent", color: on ? G : M,
+                boxShadow: on ? "0 1px 3px rgba(0,0,0,0.15)" : "none" }}>
+              {m.label}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ fontSize: "12.5px", color: M, margin: "8px 2px 0" }}>{current?.sub}</div>
+      {rows.length > 0 && (
+        <table style={{ width: "100%", marginTop: "12px", borderCollapse: "collapse", fontSize: "13px", fontVariantNumeric: "tabular-nums" }}>
+          <thead>
+            <tr style={{ color: M, fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+              <th style={{ textAlign: "left", fontWeight: 600, padding: "3px 2px" }}>Strokes</th>
+              <th style={{ textAlign: "right", fontWeight: 600, padding: "3px 4px" }}>Index</th>
+              {rounds.map((r) => (
+                <th key={r.id} style={{ textAlign: "right", fontWeight: 600, padding: "3px 2px", whiteSpace: "nowrap" }}>
+                  {r.course ? shortCourse(r.course) : `R${r.id}`}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => (
+              <tr key={p.id} style={{ borderTop: "1px solid #e3e8e1" }}>
+                <td style={{ padding: "5px 2px", color: CREAM, whiteSpace: "nowrap" }}>{p.name}</td>
+                <td style={{ padding: "5px 4px", textAlign: "right", color: M }}>{p.index}</td>
+                {p.strokes.map((s, i) => (
+                  <td key={i} style={{ padding: "5px 2px", textAlign: "right", color: CREAM, fontWeight: 600 }}>{s ?? "—"}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div style={{ fontSize: "11.5px", color: M, marginTop: "8px" }}>Applies to every game and the board once you Save.</div>
     </div>
   );
 }

@@ -26,7 +26,7 @@ import TripInfoScreen from "./components/TripInfoScreen";
 import BuyInScreen from "./components/BuyInScreen";
 import IndexRequestsScreen from "./components/IndexRequestsScreen";
 import { loadMe } from "./lib/myTrip";
-import { BottomNav, SectionTabs, TopBar, MoreMenu, BackToMore } from "./components/AppNav";
+import { BottomNav, SectionTabs, SaveStatus, MoreMenu, BackToMore } from "./components/AppNav";
 import { ORGANIZER_SCREENS, UNLOCK_SCREEN, sectionOf, isFullScreen } from "./lib/navigation";
 
 // Screens nobody opens on the course load the first time they're opened,
@@ -275,10 +275,10 @@ export default function App() {
 
   return (
     <div className={fullScreen ? undefined : "has-bottom-nav"} style={{ minHeight: "100dvh", background: BG, color: CREAM, fontFamily: FB }}>
-      {/* Slim top bar — hidden on course, where Scoring fills the screen */}
-      {!fullScreen && (
-        <TopBar weekendId={weekendId} options={weekendOptions} onSwitch={switchWeekend} online={online} right={<SyncMarker />} />
-      )}
+      {/* No top bar: the weekend is picked in More, Home names it, and save
+          status floats top-right only while a save is waiting. On course,
+          Scoring shows its own. */}
+      {!fullScreen && <SaveStatus><SyncMarker /></SaveStatus>}
 
       <UpdateBanner />
 
@@ -350,7 +350,8 @@ export default function App() {
             <MoreMenu onGo={go} organizerTools={organizerTools} canManage={canManage} onUnlock={() => go(UNLOCK_SCREEN)}
               archived={curArchived} onNewWeekend={() => setNewWeekendOpen(true)} onToggleArchive={toggleArchive}
               organizerEmail={gated && organizer ? user?.email : null} onSignOut={gated && organizer ? () => signOutOrganizer() : null}
-              syncText={saving ? "saving…" : lastSynced ? `synced ${syncAgo()}` : null} />
+              syncText={saving ? "saving…" : lastSynced ? `synced ${syncAgo()}` : null}
+              weekends={weekendOptions} weekendId={weekendId} onSwitchWeekend={switchWeekend} />
           )}
           {screen === "setup"       && <SetupScreen      event={event} saveEvent={save} setAdminPin={setAdminPin} authed={authed} library={library} />}
           {screen === "courses"     && <CourseScreen      event={event} saveEvent={save} library={library} weekendIndex={weekendIndex} weekendId={weekendId} />}

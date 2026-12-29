@@ -63,7 +63,7 @@ describe("the layout", () => {
   it("has the bottom bar, the section tabs and the slim top bar", () => {
     expect(APP).toMatch(/<BottomNav /);
     expect(APP).toMatch(/<SectionTabs /);
-    expect(APP).toMatch(/<TopBar /);
+    expect(APP).toMatch(/<SaveStatus>/);
   });
 
   it("keeps the old tab lists gone", () => {

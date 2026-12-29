@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import fs from "fs";
 import path from "path";
-import { BottomNav, SectionTabs, MoreMenu, TopBar, BackToMore } from "../src/components/AppNav.jsx";
+import { BottomNav, SectionTabs, MoreMenu, SaveStatus, BackToMore } from "../src/components/AppNav.jsx";
 
 const noop = () => {};
 const text = (el) => renderToStaticMarkup(el).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -94,20 +94,47 @@ describe("More menu", () => {
   });
 });
 
-describe("top bar", () => {
+describe("weekend picker, now in More", () => {
   const opts = [{ id: "ph", label: "Pinehurst Invitational", archived: false }, { id: "pocono-2026", label: "Pocono Open 2026", archived: true }];
+  const more = (props = {}) => renderToStaticMarkup(<MoreMenu onGo={noop} weekends={opts} weekendId="ph" onSwitchWeekend={noop} {...props} />);
 
-  it("has the weekend picker and the online dot, and nothing else by default", () => {
-    const s = renderToStaticMarkup(<TopBar weekendId="ph" options={opts} onSwitch={noop} online />);
-    expect(s).toMatch(/<select[^>]*aria-label="Weekend"/);
-    expect(s).toMatch(/Pocono Open 2026 \(archived\)/);
-    expect(s).toMatch(/aria-label="Online"/);
-    expect(s).not.toMatch(/\+ New|Archive<|Sign out/);
-    expect(s).toMatch(/text-overflow:ellipsis/);
+  it("lists every weekend at the top of More, the current one ticked", () => {
+    const t = text(<MoreMenu onGo={noop} weekends={opts} weekendId="ph" onSwitchWeekend={noop} />);
+    expect(t.startsWith("More Weekend Pinehurst Invitational ✓ Pocono Open 2026 Archived · read-only ›")).toBe(true);
+    expect(more()).toMatch(/aria-current="true"[^>]*>[\s\S]*?Pinehurst Invitational/);
+    expect(more().match(/aria-current/g)).toHaveLength(1);
   });
 
-  it("goes amber offline", () => {
-    expect(renderToStaticMarkup(<TopBar weekendId="ph" options={opts} onSwitch={noop} online={false} />)).toMatch(/aria-label="Offline"/);
+  it("is a list of buttons, not a dropdown", () => {
+    expect(more()).not.toMatch(/<select/);
+  });
+
+  it("isn't shown with only one weekend, or without a way to switch", () => {
+    expect(text(<MoreMenu onGo={noop} weekends={[opts[0]]} weekendId="ph" onSwitchWeekend={noop} />)).not.toMatch(/Weekend Pinehurst/);
+    expect(text(<MoreMenu onGo={noop} weekends={opts} weekendId="ph" />)).not.toMatch(/Weekend Pinehurst/);
+  });
+
+  it("switches, then goes Home, and does nothing for the current one", () => {
+    const calls = [];
+    const el = MoreMenu({ onGo: (s) => calls.push(["go", s]), weekends: opts, weekendId: "ph", onSwitchWeekend: (id) => calls.push(["switch", id]) });
+    const buttons = [];
+    const walk = (n) => { if (!n || typeof n !== "object") return; if (Array.isArray(n)) return n.forEach(walk);
+      if (n.type === "button" && String(n.key || "").startsWith("wk-")) buttons.push(n); walk(n.props?.children); };
+    walk(el);
+    expect(buttons.map((b) => b.key)).toEqual(["wk-ph", "wk-pocono-2026"]);
+    buttons[0].props.onClick();
+    expect(calls).toEqual([]);
+    buttons[1].props.onClick();
+    expect(calls).toEqual([["switch", "pocono-2026"], ["go", "home"]]);
+  });
+});
+
+describe("save status", () => {
+  it("floats top-right and takes no room", () => {
+    const s = renderToStaticMarkup(<SaveStatus><span>2 waiting</span></SaveStatus>);
+    expect(s).toMatch(/position:fixed/);
+    expect(s).toMatch(/pointer-events:none/);
+    expect(s).toContain("2 waiting");
   });
 
   it("has a way back to More", () => {
@@ -120,15 +147,15 @@ describe("App wiring", () => {
 
   it("hides both bars on course, from one flag", () => {
     expect(APP).toMatch(/const fullScreen = isFullScreen\(screen, \{ onCourse, newWeekendOpen \}\);/);
-    expect(APP).toMatch(/\{!fullScreen && \(\s*<TopBar/);
+    expect(APP).not.toMatch(/<TopBar/);
+    expect(APP).toMatch(/\{!fullScreen && <SaveStatus><SyncMarker \/><\/SaveStatus>\}/);
     expect(APP).toMatch(/\{!fullScreen && <BottomNav/);
     expect(APP).toMatch(/!fullScreen && !newWeekendOpen && <SectionTabs/);
   });
 
-  it("moved + New, Archive and sign-out off the header into More", () => {
-    const top = APP.slice(APP.indexOf("<TopBar"), APP.indexOf("/>", APP.indexOf("<TopBar")));
-    expect(top).not.toMatch(/toggleArchive|setNewWeekendOpen|signOutOrganizer/);
+  it("puts + New, Archive, sign-out and the weekend picker in More", () => {
     expect(APP).toMatch(/<MoreMenu[\s\S]*onNewWeekend=\{\(\) => setNewWeekendOpen\(true\)\}[\s\S]*onToggleArchive=\{toggleArchive\}/);
+    expect(APP).toMatch(/<MoreMenu[\s\S]*weekends=\{weekendOptions\} weekendId=\{weekendId\} onSwitchWeekend=\{switchWeekend\}/);
   });
 
   it("only offers the weekend actions to whoever could use them before", () => {

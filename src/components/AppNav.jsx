@@ -88,27 +88,15 @@ export function SectionTabs({ screen, onGo }) {
   );
 }
 
-// The slim bar across the top: which weekend, and whether we're online.
-export function TopBar({ weekendId, options, onSwitch, online, right = null }) {
+/**
+ * Save status, floating top-right. It takes no room: SyncMarker draws
+ * nothing until a save is stuck on this phone, then says so ("2 waiting"),
+ * then "All sent ✓". The weekend picker that used to sit up here is in More.
+ */
+export function SaveStatus({ children }) {
   return (
-    <div style={{ position: "sticky", top: 0, zIndex: 100, background: "rgba(242,244,240,0.97)", backdropFilter: "blur(8px)", borderBottom: "1px solid #c8d0c8" }}>
-      <div style={{ maxWidth: "900px", margin: "0 auto", padding: "8px 14px", display: "flex", alignItems: "center", gap: "8px", minHeight: "28px" }}>
-        <select value={weekendId} onChange={(e) => onSwitch(e.target.value)} title="Switch weekend" aria-label="Weekend"
-          style={{
-            flex: "0 1 auto", minWidth: 0, maxWidth: "100%", fontFamily: FD, fontSize: "19px", fontWeight: 700, color: CREAM,
-            background: "transparent", border: "none", outline: "none", cursor: "pointer",
-            whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", padding: 0,
-          }}>
-          {options.map((w) => (
-            <option key={w.id} value={w.id}>{w.label}{w.archived ? " (archived)" : ""}</option>
-          ))}
-        </select>
-        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-          {right}
-          <span role="img" aria-label={online ? "Online" : "Offline"} title={online ? "Online" : "Offline"}
-            style={{ width: "8px", height: "8px", borderRadius: "50%", background: online ? G : "#e6a817", display: "inline-block" }} />
-        </span>
-      </div>
+    <div style={{ position: "fixed", top: "calc(env(safe-area-inset-top) + 8px)", right: "12px", zIndex: 150, pointerEvents: "none" }}>
+      {children}
     </div>
   );
 }
@@ -121,6 +109,7 @@ export function MoreMenu({
   onGo, organizerTools = false, canManage = false, onUnlock,
   archived = false, onNewWeekend, onToggleArchive,
   organizerEmail = null, onSignOut = null, syncText = null,
+  weekends = [], weekendId = null, onSwitchWeekend = null,
 }) {
   const groups = moreMenu({ organizerTools });
   const rowStyle = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", width: "100%", padding: "14px 16px", minHeight: "50px", border: "none", borderTop: "1px solid #e3e8e1", background: "#fff", fontFamily: FB, fontSize: "16px", color: CREAM, cursor: "pointer", textAlign: "left" };
@@ -145,6 +134,20 @@ export function MoreMenu({
   return (
     <div style={{ maxWidth: "560px", margin: "0 auto", padding: "18px 16px 24px" }}>
       <h1 style={{ fontFamily: FD, fontSize: "28px", fontWeight: 700, color: CREAM, margin: "0 0 14px" }}>More</h1>
+      {onSwitchWeekend && weekends.length > 1 && group("Weekend", weekends.map((w) => {
+        const on = w.id === weekendId;
+        return (
+          <button key={`wk-${w.id}`} onClick={() => { if (!on) { onSwitchWeekend(w.id); onGo("home"); } }}
+            aria-current={on ? "true" : undefined}
+            style={{ ...rowStyle, cursor: on ? "default" : "pointer", fontWeight: on ? 700 : 400 }}>
+            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {w.label}
+              {w.archived && <span style={{ display: "block", fontSize: "12.5px", color: M, marginTop: "1px", fontWeight: 400 }}>Archived · read-only</span>}
+            </span>
+            <span aria-hidden="true" style={{ color: on ? G : M, flexShrink: 0, fontWeight: 700 }}>{on ? "✓" : "›"}</span>
+          </button>
+        );
+      }))}
       {groups.map((g) => {
         if (g.locked) {
           return group(g.title, [row("unlock", "Unlock organizer tools", onUnlock, { sub: "Players, courses, games, pairings", tone: G })]);

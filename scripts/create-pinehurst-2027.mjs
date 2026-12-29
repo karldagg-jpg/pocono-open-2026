@@ -20,11 +20,12 @@ export const LABEL = "Pinehurst Invitational";
 export const DATES = "May 21–23, 2027";
 // The first round's day; round i is played i-1 days later. Home counts down to it.
 export const START_DATE = "2027-05-21";
-// Round → tees, closest to 6,300 yards at each course.
+// Round → tees, closest to 6,000 yards at each course.
+export const TARGET_YARDS = 6000;
 export const ROUND_COURSES = {
-  1: "c_ph27_southern-pines-golf-club_blue", // Fri May 21 · 6,308 yds
-  2: "c_ph27_mid-pines-inn-golf-club_ross", // Sat May 22 · 6,430 yds
-  3: "c_ph27_tobacco-road-golf-club_disc", // Sun May 23 · 6,317 yds
+  1: "c_ph27_southern-pines-golf-club_white", // Fri May 21 · 5,935 yds
+  2: "c_ph27_mid-pines-inn-golf-club_regular", // Sat May 22 · 6,100 yds
+  3: "c_ph27_tobacco-road-golf-club_disc-plow", // Sun May 23 · 6,040 yds
 };
 
 /** The new weekend doc, built by the app's own clone. */

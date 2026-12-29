@@ -78,9 +78,9 @@ describe("Home before the trip (Pinehurst, today)", () => {
   it("gives Karl his strokes on each course", () => {
     const s = t();
     expect(s).toMatch(/Your strokes/);
-    expect(s).toMatch(/Fri R1 Southern Pines Golf Club Blue tees you get 10/);
-    expect(s).toMatch(/Sat R2 Mid Pines Inn &amp; Golf Club Ross tees you get 10/);
-    expect(s).toMatch(/Sun R3 Tobacco Road Golf Club Disc tees you get 10/);
+    expect(s).toMatch(/Fri R1 Southern Pines Golf Club White tees you get 10/);
+    expect(s).toMatch(/Sat R2 Mid Pines Inn &amp; Golf Club Regular tees you get 10/);
+    expect(s).toMatch(/Sun R3 Tobacco Road Golf Club Disc\/Plow tees you get 10/);
   });
 
   it("shows the pots", () => {

@@ -91,7 +91,7 @@ describe("the app hides its bars on course", () => {
   const APP = fs.readFileSync(path.join(process.cwd(), "src/App.jsx"), "utf8");
   it("decides it in one place", () => {
     expect(APP).toMatch(/const fullScreen = isFullScreen\(screen, \{ onCourse, newWeekendOpen \}\);/);
-    expect(APP).toMatch(/\{!fullScreen && \(\s*<TopBar/);
+    expect(APP).toMatch(/\{!fullScreen && <SaveStatus>/);
     expect(APP).toMatch(/\{!fullScreen && <BottomNav/);
   });
 
