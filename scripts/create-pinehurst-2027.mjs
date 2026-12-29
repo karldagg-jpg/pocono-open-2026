@@ -18,6 +18,8 @@ import { cloneWeekend } from "../src/lib/newWeekend.js";
 const write = process.argv.includes("--write");
 export const LABEL = "Pinehurst Invitational";
 export const DATES = "May 21–23, 2027";
+// The first round's day; round i is played i-1 days later. Home counts down to it.
+export const START_DATE = "2027-05-21";
 // Round → tees, closest to 6,300 yards at each course.
 export const ROUND_COURSES = {
   1: "c_ph27_southern-pines-golf-club_blue", // Fri May 21 · 6,308 yds
@@ -31,6 +33,7 @@ export function buildWeekend(source) {
   for (const [r, cid] of Object.entries(ROUND_COURSES)) next.rounds[r].courseId = cid;
   next.expectedPlayers = next.players.length;
   next.dates = DATES;
+  next.startDate = START_DATE;
   return next;
 }
 

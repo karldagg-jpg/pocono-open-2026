@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
+import { SECTIONS, ORGANIZER_SCREENS, moreMenu, sectionTabs, sectionHome } from "../src/lib/navigation.js";
 
 // Live and Casual were built, routed, deployed — and unreachable, because they
 // were never added to the nav lists. Nothing failed: the build was clean, the
@@ -10,59 +11,67 @@ import path from "path";
 // about the source of truth for the nav, not about what React does with it.
 const APP = fs.readFileSync(path.join(process.cwd(), "src/App.jsx"), "utf8");
 
-const tabIds = [...APP.matchAll(/\{\s*id:\s*"(\w+)",\s*label:/g)].map((m) => m[1]);
+// The fourteen screens the app had before the bottom bar. None may be lost.
+const ORIGINAL_TABS = ["live", "leaderboard", "scoring", "scatts", "winnings", "replay", "games", "pairings", "courses", "setup", "thursday", "sixies", "casual", "record"];
 
-function list(name) {
-  const m = new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(APP);
-  if (!m) throw new Error(`could not find ${name} in App.jsx`);
+const screens = (() => {
+  const m = /const SCREENS = \[([^\]]*)\]/.exec(APP);
+  if (!m) throw new Error("could not find SCREENS in App.jsx");
   return [...m[1].matchAll(/"(\w+)"/g)].map((x) => x[1]);
-}
+})();
+const inSections = SECTIONS.flatMap((s) => s.screens);
 
-const PLAY = list("PLAY");
-const GET_READY = list("GET_READY");
-const EXTRAS = list("EXTRAS");
-const ALL = [...PLAY, ...GET_READY, ...EXTRAS];
+// What an organizer can tap to: the bottom bar, the tabs in each section, and
+// every row of the More menu.
+const reachable = new Set([
+  ...SECTIONS.map((s) => sectionHome(s.id)),
+  ...SECTIONS.flatMap((s) => sectionTabs(s.id)),
+  ...moreMenu({ organizerTools: true }).flatMap((g) => g.screens),
+]);
 
 describe("every screen can actually be opened", () => {
-  it("finds the tabs and the nav lists at all", () => {
-    expect(tabIds.length).toBeGreaterThan(8);
-    expect(tabIds).toContain("live");
-    expect(tabIds).toContain("casual");
+  it("still has every screen it had before the bottom bar", () => {
+    for (const id of ORIGINAL_TABS) expect(screens, id).toContain(id);
   });
 
-  it("reaches every tab", () => {
-    expect(tabIds.filter((id) => !ALL.includes(id))).toEqual([]);
-  });
-
-  it("never lists the same screen twice", () => {
-    expect(ALL).toHaveLength(new Set(ALL).size);
+  it("puts every screen in exactly one section", () => {
+    expect(screens.filter((id) => !inSections.includes(id))).toEqual([]);
+    expect(inSections).toHaveLength(new Set(inSections).size);
   });
 
   it("navigates only to screens that exist", () => {
-    for (const id of ALL) expect(tabIds, `nav lists "${id}" but no such tab`).toContain(id);
+    for (const id of inSections) expect(screens, `nav lists "${id}" but App doesn't`).toContain(id);
   });
 
-  it("routes every tab to a component", () => {
-    // A tab in the nav with no route renders a blank screen.
-    for (const id of tabIds) {
+  it("lets an organizer reach every screen by tapping", () => {
+    expect(screens.filter((id) => !reachable.has(id))).toEqual([]);
+  });
+
+  it("routes every screen to a component", () => {
+    // A screen in the nav with no route renders a blank page.
+    for (const id of screens) {
       expect(APP, `no route for "${id}"`).toMatch(new RegExp(`screen === "${id}"`));
     }
   });
 });
 
-describe("the play tabs stay put", () => {
-  it("puts Live first — it's the reason to open the app", () => {
-    expect(PLAY[0]).toBe("live");
+describe("the layout", () => {
+  it("opens on Home", () => {
+    expect(APP).toMatch(/useState\("home"\)/);
   });
 
-  it("doesn't reorder them between setup and play", () => {
-    // They used to swap with the setup screens, so Live moved between Thursday
-    // and Saturday. The lists are now plain constants, not phase-dependent.
-    expect(APP).not.toMatch(/PLAY\s*=\s*isSetupPhase/);
-    expect(APP).toMatch(/\{PLAY\.map\(/);
+  it("has the bottom bar, the section tabs and the slim top bar", () => {
+    expect(APP).toMatch(/<BottomNav /);
+    expect(APP).toMatch(/<SectionTabs /);
+    expect(APP).toMatch(/<TopBar /);
   });
 
-  it("keeps the getting-ready screens together under Setup", () => {
-    expect(GET_READY).toEqual(["setup", "courses", "games", "pairings"]);
+  it("keeps the old tab lists gone", () => {
+    expect(APP).not.toMatch(/const PLAY = /);
+    expect(APP).not.toMatch(/function NavBtn/);
+  });
+
+  it("keeps the getting-ready screens together behind organizer sign-in", () => {
+    expect(ORGANIZER_SCREENS).toEqual(["setup", "courses", "games", "pairings"]);
   });
 });
