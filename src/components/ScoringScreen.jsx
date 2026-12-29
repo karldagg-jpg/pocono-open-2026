@@ -13,6 +13,9 @@ import { firstOpenHole, autoAdvanceAction, holeComplete, holesDone } from "../li
 import { applyFields, ctpResultFields, ctpClearFields } from "../lib/fieldPatch";
 import { signOffStatus, groupKey, signFields, unsignFields, roundGroups } from "../lib/signOff";
 import { scoringAccess, canScoreGroup, myGroupIndex } from "../lib/scoringRights";
+import { cardFields, cardUndo, cardUndoFields } from "../lib/cardEntry";
+import CardEntry from "./CardEntry";
+import { UndoBar } from "./setupUi";
 import SyncMarker from "./SyncMarker";
 import FieldStrip from "./FieldStrip";
 import { holeInfo, withLibraryYards } from "../lib/holeInfo";
@@ -262,8 +265,8 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
   const who = { meId, organizer, readOnly };
   const access = scoringAccess(event, activeRound, shownGroup, who);
   const canScore = canScoreGroup(event, activeRound, shownGroup, who);
-  function goRound(r) { setActiveRound(r); setOwnGroup(true); }
-  function goGroup(gi) { setPickedGroup(gi); setOwnGroup(gi === myGroup); }
+  function goRound(r) { setActiveRound(r); setOwnGroup(true); closeEntry(); }
+  function goGroup(gi) { closeEntry(); setPickedGroup(gi); setOwnGroup(gi === myGroup); }
   function pickMe(value) {
     const p = players.find((x) => String(x.id) === String(value));
     if (!p) return;
@@ -473,6 +476,30 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
   const info = holeInfo(course, activeHole);
   // Archived: the scores show, but the buttons don't take taps.
   const lockedStyle = readOnly ? { pointerEvents: "none", opacity: 0.6 } : {};
+  // A whole card typed in at once, with Undo. The course copy that goes with a
+  // round's first score isn't undone: another group may be relying on it by then.
+  const [entering, setEntering] = useState(false);
+  const [entry, setEntry] = useState({ last: null, message: "" });
+  function saveCards(edits) {
+    if (!canScore) return false;
+    const cards = cardFields(event, activeRound, edits, groupIds);
+    const ids = Object.keys(cards);
+    if (!ids.length) return false;
+    const f = { ...cards, ...freezeFields(event, library, activeRound), ...(round.courseId ? {} : { [`rounds.${activeRound}.courseId`]: activeRound }) };
+    const one = groupPlayers.find((p) => ids[0] === `rounds.${activeRound}.scores.${p.id}`);
+    setEntry({ last: cardUndo(event, cards, ids.length === 1 && one ? `${one.name}’s card saved` : `${ids.length} cards saved`), message: "" });
+    cancelAdvance();
+    saveEvent(applyFields(event, f), f);
+    return true;
+  }
+  function undoCards() {
+    if (!canScore || !entry.last) return;
+    const f = cardUndoFields(event, entry.last);
+    setEntry({ last: null, message: f ? "Put back as it was" : "A score has changed since, so it was left alone." });
+    if (f) saveEvent(applyFields(event, f), f);
+  }
+  const closeEntry = () => setEntry({ last: null, message: "" });
+
   // Two groups can sign at the same moment, or one while offline, and neither
   // sees the other's signature in time. Whoever sees the full set locks it.
   useEffect(() => {
@@ -491,6 +518,11 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
   return (
     <div style={{ maxWidth: "900px", margin: "0 auto", padding: "22px 14px", paddingBottom: "90px" }}>
       {readOnly && <ArchivedNote />}
+      {entering && canScore && course && groupPlayers.length > 0 && (
+        <CardEntry title={`Round ${activeRound}${groups.length > 1 ? ` · Group ${shownGroup + 1}` : ""}`} players={groupPlayers}
+          scores={scores} par={course.par} meId={meId} onSave={saveCards} onClose={() => setEntering(false)} />
+      )}
+      {canScore && !entering && <UndoBar saver={{ ...entry, undo: undoCards, clear: closeEntry }} />}
       {/* On course, everything chosen once a morning — round, group, the hole
           grid, the lock — folds into one line, so the four players are on
           screen as soon as you look at the phone. */}
@@ -869,6 +901,13 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
           {onCourse && !readOnly && (
             <FieldStrip event={event} library={library} roundId={activeRound} groupIds={groupIds} meId={meId}
               onPickMe={onPickMe && pickMe} ask={access !== "who" || !onPickMe} />
+          )}
+
+          {canScore && groupPlayers.length > 0 && (
+            <button onClick={() => { closeEntry(); setEntering(true); }}
+              style={{ width: "100%", minHeight: "44px", marginBottom: "16px", borderRadius: "12px", border: "1px solid #c8d0c8", background: "transparent", color: G, fontFamily: FB, fontSize: "15px", fontWeight: 700, cursor: "pointer", touchAction: "manipulation" }}>
+              Enter a full card
+            </button>
           )}
 
           {/* Signing the card, once the group's card is complete. */}

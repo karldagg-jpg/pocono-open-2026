@@ -112,7 +112,7 @@ export function UndoBar({ saver }) {
   const { last, message, undo, clear } = saver;
   if (!last && !message) return null;
   return (
-    <div role="status" style={{ position: "fixed", left: 0, right: 0, bottom: "calc(66px + env(safe-area-inset-bottom))", zIndex: 80, pointerEvents: "none", padding: "0 12px" }}>
+    <div role="status" style={{ position: "fixed", left: 0, right: 0, bottom: "calc(66px + env(safe-area-inset-bottom))", zIndex: 105, pointerEvents: "none", padding: "0 12px" }}>
       <div style={{ maxWidth: "576px", margin: "0 auto", display: "flex", alignItems: "center", gap: "6px", background: "#1f2b22", color: "#fff", borderRadius: "12px", padding: "3px 4px 3px 14px", pointerEvents: "auto", boxShadow: "0 4px 16px rgba(0,0,0,.22)" }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: "14px", lineHeight: 1.35, padding: "8px 0" }}>{message || last.label}</span>
         {last && <button type="button" onClick={undo} style={{ ...barBtn, color: "#9fe0b8", fontWeight: 700, fontSize: "15px" }}>Undo</button>}
