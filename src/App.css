@@ -81,7 +81,8 @@
 
 /* ── Scorecard grid ───────────────────────────────────────────── */
 .scorecard {
-  border-collapse: collapse; width: 100%; min-width: 600px;
+  border-collapse: separate; border-spacing: 0; width: 100%; min-width: 600px;
+  font-variant-numeric: tabular-nums;
   font-family: 'Inter','Helvetica Neue',sans-serif;
 }
 .scorecard th, .scorecard td {
@@ -101,8 +102,14 @@
   background: #eef0eb; z-index: 1; min-width: 90px;
 }
 .scorecard .hole-cell {
-  min-width: 34px; cursor: pointer; position: relative; vertical-align: top; padding-top: 3px;
+  min-width: 34px; cursor: pointer; position: relative; vertical-align: middle; padding-block: 4px;
 }
+/* Dots above, letter below, the same height either way: the score stays level
+   with the player's name. */
+.scorecard .hole-dots, .scorecard .hole-mark { height: 10px; line-height: 10px; font-weight: 700; }
+.scorecard .hole-dots { font-size: 11px; color: #28b45a; }
+.scorecard .hole-mark { font-size: 8px; }
+.scorecard .hole-gross { font-size: 13px; font-weight: 600; line-height: 16px; }
 .scorecard .hole-cell:hover { background: #e0ede6; }
 .scorecard .hole-cell.active { background: #c8e8d4; border-radius: 4px; }
 .scorecard .total-cell {

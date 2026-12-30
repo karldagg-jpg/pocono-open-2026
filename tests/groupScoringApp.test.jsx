@@ -3,14 +3,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React from "react";
 
-const db = vi.hoisted(() => ({ event: null, index: {}, score: vi.fn(async () => {}) }));
+const db = vi.hoisted(() => ({ event: null, index: {}, saved: "w1", others: [], opened: [], score: vi.fn(async () => {}) }));
 vi.mock("firebase/firestore", () => ({
   onSnapshot: (_, cb) => { cb({ exists: () => true, data: () => db.event }); return () => {}; },
   setDoc: vi.fn(), updateDoc: vi.fn(async () => {}), deleteField: vi.fn(),
 }));
 vi.mock("../src/firebase/client", () => ({
   onAuth: () => () => {}, isSignInLink: () => false, completeOrganizerSignIn: vi.fn(), signOutOrganizer: vi.fn(), SIGNIN_EMAIL_KEY: "k",
-  weekendDoc: () => ({}), setActiveWeekendId: () => {}, getActiveWeekendId: () => "w1",
+  weekendDoc: () => ({}), setActiveWeekendId: (id) => { db.opened.push(id); }, getActiveWeekendId: () => "w1",
+  getSavedWeekendId: () => db.saved, fetchIndex: async () => db.index, fetchWeekends: async (ids) => db.others.filter((w) => ids.includes(w.id)),
   subscribeIndex: (cb) => { cb(db.index, true); return () => {}; }, subscribeLibrary: (cb) => { cb({}); return () => {}; },
   saveIndexEntry: vi.fn(async () => {}), saveIndexField: vi.fn(), createWeekend: vi.fn(),
   savePlayerScore: db.score, saveRoundCourse: vi.fn(async () => {}),
@@ -33,6 +34,7 @@ beforeEach(() => {
   };
   globalThis.scrollTo = () => {}; globalThis.location = { href: "http://test/", pathname: "/", search: "" };
   if (!globalThis.navigator) vi.stubGlobal("navigator", { onLine: true });
+  Object.assign(db, { saved: "w1", others: [], opened: [] });
   db.index = { w1: { label: "Test", archived: false } };
   db.event = {
     name: "Test", players: ["Al", "Bo", "Cy", "Di"].map((name, i) => ({ id: i + 1, name, hcpIndex: 10 })),
@@ -113,5 +115,24 @@ describe("Scoring in the app", () => {
     await openScoring();
     expect(ui.text()).toMatch(/This weekend is archived/);
     expect(canScore()).toBe(false);
+  });
+});
+
+describe("the weekend the app opens on", () => {
+  const next = { id: "w2", event: { startDate: "2999-05-21", rounds: { 1: {} } } };
+  it("moves to the next trip once last time's is archived", async () => {
+    db.index = { w1: { label: "Old", archived: true }, w2: { label: "New", archived: false } }; db.others = [next];
+    ui = await openScreen(<App />);
+    expect(db.opened.at(-1)).toBe("w2");
+  });
+  it("moves a phone that has never opened one", async () => {
+    db.index.w2 = { label: "New", archived: false }; db.others = [next]; db.saved = null;
+    ui = await openScreen(<App />);
+    expect(db.opened.at(-1)).toBe("w2");
+  });
+  it("otherwise stays where this phone was", async () => {
+    db.index.w2 = { label: "New", archived: false }; db.others = [next];
+    ui = await openScreen(<App />);
+    expect(db.opened).toEqual(["w1"]);
   });
 });

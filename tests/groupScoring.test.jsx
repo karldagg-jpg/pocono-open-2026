@@ -269,6 +269,14 @@ describe("signing the card", () => {
     expect(saveEvent.mock.calls[0][1]["rounds.1.signOff.1-2-3-4"].byName).toBe("Cy");
   });
 
+  it("comes after the scorecard, with a button down to it until it's signed", async () => {
+    await open(done(), { meId: 5 });
+    expect(ui.text().indexOf("Card complete — sign it")).toBeGreaterThan(ui.text().indexOf("Tap a hole to navigate"));
+    expect(ui.find("button", /Check and sign/)).toHaveLength(1);
+    await ui.show(el(signed(), { meId: 5 }));
+    expect(ui.find("button", /Check and sign/)).toHaveLength(0);
+  });
+
   it("another group sees it's waiting, or signed, and can't touch either", async () => {
     await open(done(), { meId: 1 });
     await ui.tap(ui.get("button", "Group 2"));
