@@ -10,9 +10,11 @@ import { initializeApp } from "firebase/app";
 import { getFirestore, doc, getDoc, updateDoc } from "firebase/firestore";
 import { getAuth, signInAnonymously } from "firebase/auth";
 
+// Every way to put one player from each quarter in a group was compared, on the
+// December 30 indexes. One repeat pair besides Karl and Eric is the fewest possible.
 export const GROUPS = {
-  1: [["Karl", "Eric", "Russ", "Chuck"], ["Jake H", "Barry", "JC", "Scott"], ["Jake", "Brett", "Chris", "Dan"], ["Brian", "Steve", "Rob", "Mark"]],
-  2: [["Karl", "Eric", "Rob", "Scott"], ["Jake H", "Steve", "Chris", "Chuck"], ["Jake", "Brett", "JC", "Mark"], ["Brian", "Barry", "Russ", "Dan"]],
+  1: [["Karl", "Eric", "Russ", "Dan"], ["Jake H", "Brian", "Rob", "Scott"], ["Jake D", "Chris", "Chuck", "JC"], ["Steve", "Brett", "Barry", "Mark"]],
+  2: [["Karl", "Eric", "Barry", "Scott"], ["Jake H", "Brett", "Chuck", "Dan"], ["Jake D", "Chris", "Rob", "Mark"], ["Steve", "Brian", "Russ", "JC"]],
 };
 
 /** Names → ids. Throws unless every player is in exactly one group per round. */

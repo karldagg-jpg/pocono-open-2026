@@ -30,12 +30,12 @@ describe("the Setup page", () => {
     const t = text(<OrganizeScreen event={EV} library={LIB} onGo={noop} />);
     expect(t).toMatch(/^Setup Pinehurst Invitational · May 21–23, 2027 Friday/);
     expect(t).toMatch(/Mid Pines Regular · [\d,]+ yards Change Groups 4 groups set Edit Handicap lock Lock when every card is signed Lock Saturday/);
-    expect(t).toMatch(/Saturday Mid Pines .* Groups Not set yet Set Handicap lock Lock when every card is signed Lock Sunday Tobacco Road Disc\/Plow · [\d,]+ yards Change Groups Set by the standings after round 2 Handicap lock Lock when every card is signed Lock Players 16 › Pots and buy-in \$500 has no place yet \$1,600 › Handicaps Handicap index › Trip info › Advanced/);
+    expect(t).toMatch(/Saturday Mid Pines .* Groups Not set yet Set Handicap lock Lock when every card is signed Lock Sunday Tobacco Road Disc\/Plow · [\d,]+ yards Change Groups Set by the standings after round 2 View Handicap lock Lock when every card is signed Lock Players 16 › Pots and buy-in \$500 has no place yet \$1,600 › Handicaps Handicap index › Trip info › Advanced/);
   });
 
   it("offers no final-round groups until somebody has a full round", () => {
-    const rounds = (e) => text(<OrganizeScreen event={e} library={LIB} onGo={noop} />).split(/ Groups /).slice(1).map((s) => /^(4 groups set Edit|Not set yet Set|Set by the standings after round 2(?: Set)?) Handicap lock/.exec(s)?.[1].match(/(Edit|Set)$/)?.[0] ?? null);
-    expect(rounds(EV)).toEqual(["Edit", "Set", null]);
+    const rounds = (e) => text(<OrganizeScreen event={e} library={LIB} onGo={noop} />).split(/ Groups /).slice(1).map((s) => /^(4 groups set Edit|Not set yet Set|Set by the standings after round 2 (?:Set|View)) Handicap lock/.exec(s)?.[1].match(/(Edit|Set|View)$/)?.[0] ?? null);
+    expect(rounds(EV)).toEqual(["Edit", "Set", "View"]);
     expect(rounds({ ...POCONO.event, pairings: {} })).toEqual(["Set", "Set", "Set"]);
   });
 
@@ -44,7 +44,7 @@ describe("the Setup page", () => {
     const ui = await openScreen(<OrganizeScreen event={EV} library={LIB} saveEvent={noop} onGo={(s, o) => went.push([s, o?.round])} />);
     for (const b of ui.find("button", /./).filter((n) => !/^Handicap lock/.test(n.textContent))) await ui.tap(b);
     await ui.close();
-    expect(went).toEqual([["courses", 1], ["pairings", 1], ["courses", 2], ["pairings", 2], ["courses", 3], ["setup", undefined], ["games", undefined], ["games", undefined], ["tripinfo", undefined], ["advanced", undefined]]);
+    expect(went).toEqual([["courses", 1], ["pairings", 1], ["courses", 2], ["pairings", 2], ["courses", 3], ["pairings", 3], ["setup", undefined], ["games", undefined], ["games", undefined], ["tripinfo", undefined], ["advanced", undefined]]);
     // Who has paid is on Pots and buy-in, and index updates on Players.
     const direct = new Set(went.map(([s]) => s));
     expect(SETUP_SCREENS.filter((s) => !direct.has(s))).toEqual(["buyins", "indexreq"]);
@@ -101,10 +101,11 @@ describe("groups", () => {
     expect(page(2)).toMatch(/Not in a group 16/);
     expect(page(2)).toMatch(/Make groups/);
   });
-  it("says what the final round is waiting for, with nothing to press", () => {
+  it("shows the final round's button, off until there are scores", () => {
     expect(page(3)).toMatch(/Set by the standings after round 2/);
+    expect(html(<PairingsScreen event={EV} library={LIB} saveEvent={noop} round={3} />)).toMatch(/<button[^>]*disabled=""[^>]*>Group by score/);
     expect(page(3)).not.toMatch(/Make groups|Mix them up|Keep together/);
-    expect(page(3, POCONO.event)).toMatch(/Set by the standings again/);
+    expect(page(3, POCONO.event)).toMatch(/Group by score again/);
   });
   it("lists who's kept together", () => {
     const [a, b] = EV.players;

@@ -5,7 +5,7 @@ import { courseLines, groupsLine, roundTitle, byStandings } from "../lib/setupPa
 import { moneyPlan, gapText, dollars } from "../lib/moneyPlan";
 import { pendingRequests } from "../lib/indexRequests";
 import { datesText } from "../lib/myTrip";
-import { autoPairRound3 } from "../lib/golfLogic";
+import { groupsByScore } from "../lib/finalGroups";
 import { METHODS, methodOf } from "../lib/hcpMethod";
 import { lockStatus, driftText, lockRoundFields, unlockFields } from "../lib/handicapLock";
 import { useSaver } from "../lib/useSaver";
@@ -23,7 +23,7 @@ export default function OrganizeScreen({ event, library = {}, saveEvent, archive
   const target = Number(event?.expectedPlayers) || 0;
   const plan = moneyPlan(event);
   const waiting = pendingRequests(event).length;
-  const standingsReady = !!autoPairRound3({ ...event, courses });
+  const standingsReady = !!groupsByScore({ ...event, courses });
 
   return (
     <SetupPage title="Setup" sub={[event?.name || weekendLabel, datesText(event)].filter(Boolean).join(" · ")} saver={saver}>
@@ -37,8 +37,8 @@ export default function OrganizeScreen({ event, library = {}, saveEvent, archive
           <SetupCard key={r} title={day} right={st.started ? "Has scores" : null}>
             <Row first label={course.name} sub={course.detail || (st.course ? null : "Nothing scores without one")} action={st.course ? "Change" : "Choose"}
               onClick={() => onGo("courses", { round: r })} aria-label={`${day} course: ${course.name}`} />
-            <Row label="Groups" sub={groups.text} action={waits ? null : groups.set ? "Edit" : "Set"}
-              onClick={waits ? undefined : () => onGo("pairings", { round: r })} />
+            <Row label="Groups" sub={groups.text} action={waits ? "View" : groups.set ? "Edit" : "Set"}
+              onClick={() => onGo("pairings", { round: r })} />
             <LockRow event={event} library={library} round={r} day={day} saver={saver} />
           </SetupCard>
         );

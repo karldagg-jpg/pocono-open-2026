@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CREAM, G, M, FB } from "../constants/theme";
-import { autoPairRound3 } from "../lib/golfLogic";
+import { groupsByScore, nameList, tieText } from "../lib/finalGroups";
 import {
   groupList, toPairingsObject, addToGroup, removeFromGroups, unassignedPlayers, groupsNeeded, DEFAULT_GROUP_SIZE,
   fairGroups, keptPairs, sharedGroups, repeatCount, swapPlayers, groupAverage,
@@ -32,7 +32,9 @@ export default function PairingsScreen({ event, saveEvent, library = {}, round =
 
   // The final round goes by the standings, so there's nothing to make until there are some.
   const final = byStandings(event, active);
-  const standings = final ? autoPairRound3({ ...event, courses: coursesFor(event, library) }) : null;
+  const byScore = final ? groupsByScore({ ...event, courses: coursesFor(event, library) }) : null;
+  const split = (gs) => gs.map((g) => g.map(String).sort().join()).join("/");
+  const matches = !!byScore && split(saved) === split(groupList({ 1: byScore.groups }, 1));
 
   const keep = keptPairs(event);
   const otherDays = ids.filter((r) => r !== active && !byStandings(event, r));
@@ -54,7 +56,10 @@ export default function PairingsScreen({ event, saveEvent, library = {}, round =
   }
   function make() {
     if (any && started && !window.confirm(`${day} already has groups and scores. Replace the groups? Scores stay with each player.`)) return;
-    if (final) write(standings, `${day} groups set by the standings`);
+    if (final) {
+      if (byScore.short.length && !window.confirm(`${nameList(byScore.short.map((p) => p.name))} ${byScore.short.length === 1 ? "doesn't" : "don't"} have every round in yet, so they'd go last. Group by score anyway?`)) return;
+      write(byScore.groups, `${day} grouped by score`);
+    }
     else write(fairGroups(players, { keep, seen, avoid: any ? saved : null }), any ? `${day} mixed up again` : `${day} groups made`);
   }
   function tap(id) {
@@ -64,7 +69,7 @@ export default function PairingsScreen({ event, saveEvent, library = {}, round =
     if (next === groups) { setPicked(id); return; }
     if (okToChange("Trade places")) write(next, `${name(picked)} and ${name(id)} traded places`);
   }
-  const waits = final && !any && !standings;
+  const waits = final && !any && !byScore;
   const pickedIn = picked !== null && groups.some((g) => g.includes(picked));
   const chip = (id) => (
     <Chip key={id} on={picked === id} onClick={() => tap(id)}>{name(id) || "Not playing now"}</Chip>
@@ -88,7 +93,8 @@ export default function PairingsScreen({ event, saveEvent, library = {}, round =
       {waits ? (
         <SetupCard>
           <div style={{ fontSize: "16px", fontWeight: 600, color: CREAM, padding: "6px 0 2px" }}>{standingsWait(event)}</div>
-          <div style={{ fontSize: "14px", color: M, lineHeight: 1.45, paddingBottom: "4px" }}>Leaders play together. Come back once there are full rounds in.</div>
+          <div style={{ fontSize: "14px", color: M, lineHeight: 1.45, paddingBottom: "4px" }}>Leaders play together. {TIES} The button works once there are full rounds in.</div>
+          <button type="button" disabled style={{ ...button("primary"), width: "100%", minHeight: "48px", margin: "10px 0 4px", fontSize: "16px", opacity: 0.45, cursor: "default" }}>Group by score</button>
         </SetupCard>
       ) : (
         <Locked off={archived}>
@@ -117,17 +123,19 @@ export default function PairingsScreen({ event, saveEvent, library = {}, round =
 
           {picked !== null && <p style={fine}>{name(picked)} is picked. Tap anyone to trade places.</p>}
           {players.length > 1 && (
-            <button type="button" onClick={make} disabled={final && !standings}
+            <button type="button" onClick={make} disabled={final && !byScore}
               style={{ ...button(any ? "secondary" : "primary"), width: "100%", minHeight: "48px", marginTop: "12px", fontSize: "16px", ...(any ? { color: G } : {}) }}>
-              {final ? (any ? "Set by the standings again" : "Set by the standings") : any ? "Mix them up again" : "Make groups"}
+              {final ? (any ? "Group by score again" : "Group by score") : any ? "Mix them up again" : "Make groups"}
             </button>
           )}
           <p style={fine}>
-            {final ? "Leaders play together, in the first group. Anyone without a full round goes last."
+            {final ? `Leaders play together, in the first group. ${TIES} Anyone missing a round goes last.`
               : "One player from each quarter of the field in every group, with the averages kept close and few repeat partners."}
             {repeats > 0 && ` ${repeats} pair${repeats === 1 ? "" : "s"} also play${repeats === 1 ? "s" : ""} together another day.`}
             {!final && noIndex.length > 0 && ` No index for ${noIndex.map((p) => p.name).join(", ")}, so they count as the middle of the field.`}
           </p>
+          {final && byScore && (!any || matches) && byScore.ties.map((t) => <p key={t.group} style={fine}>{tieText(t)}</p>)}
+          {final && any && byScore && !matches && !started && !archived && <p style={fine}>These groups don't match the scores now. Someone was moved, or a score changed.</p>}
           {!final && <KeepTogether event={event} saver={saver} name={name} />}
         </Locked>
       )}
@@ -135,6 +143,7 @@ export default function PairingsScreen({ event, saveEvent, library = {}, round =
   );
 }
 
+const TIES = "Ties go to the better net score the day before, then the better finish.";
 const chips = { display: "flex", flexWrap: "wrap", gap: "7px", margin: "6px 0 3px" };
 const fine = { fontSize: "13px", color: M, lineHeight: 1.45, margin: "10px 2px 0" };
 

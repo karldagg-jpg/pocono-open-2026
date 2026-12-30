@@ -12,10 +12,15 @@ import { applyFields } from "../src/lib/fieldPatch.js";
 import { cloneWeekend } from "../src/lib/newWeekend.js";
 import { withCourses } from "../src/lib/myTrip.js";
 import { ENTRIES, idFor } from "../scripts/add-pinehurst-courses.mjs";
-import { GROUPS, groupIds } from "../scripts/set-groups.mjs";
+import { groupIds } from "../scripts/set-groups.mjs";
 import BestBallScreen from "../src/components/BestBallScreen.jsx";
 import GamesScreen from "../src/components/GamesScreen.jsx";
 
+// The groups this weekend had when the backup below was made.
+const GROUPS = {
+  1: [["Karl", "Eric", "Russ", "Chuck"], ["Jake H", "Barry", "JC", "Scott"], ["Jake", "Brett", "Chris", "Dan"], ["Brian", "Steve", "Rob", "Mark"]],
+  2: [["Karl", "Eric", "Rob", "Scott"], ["Jake H", "Steve", "Chris", "Chuck"], ["Jake", "Brett", "JC", "Mark"], ["Brian", "Barry", "Russ", "Dan"]],
+};
 const lib = Object.fromEntries(ENTRIES.map((e) => [idFor(e), e]));
 const live = JSON.parse(fs.readFileSync("archives/w_my8uwa5q-before-friday-reset-2026-12-29.json", "utf8"));
 const base = {

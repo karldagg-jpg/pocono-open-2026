@@ -3,7 +3,9 @@ import fs from "fs";
 import {
   fairGroups, quarters, keptPairs, sharedGroups, repeatCount, swapPlayers, groupAverage, toPairingsObject,
 } from "../src/lib/pairings.js";
-import { autoPairRound3 } from "../src/lib/golfLogic.js";
+import { groupsByScore } from "../src/lib/finalGroups.js";
+
+const finalGroups = (e) => groupsByScore(e)?.groups ?? null;
 
 const read = (f) => { const j = JSON.parse(fs.readFileSync(`archives/${f}`, "utf8")); return j.event || j; };
 const PINEHURST = read("w_my8uwa5q-before-groups-2026-12-29.json");
@@ -187,29 +189,29 @@ describe("the final round, by the standings", () => {
 
   it("handles any size of field, leaders together", () => {
     for (let n = 1; n <= 24; n++) {
-      const g = autoPairRound3(weekend(n));
+      const g = finalGroups(weekend(n));
       expect(Object.values(g).flat(), `${n}`).toEqual(field(n).map((p) => p.id));
     }
-    expect(Object.values(autoPairRound3(weekend(16))).map((x) => x.length)).toEqual([4, 4, 4, 4]);
-    expect(Object.values(autoPairRound3(weekend(13))).map((x) => x.length)).toEqual([4, 3, 3, 3]);
+    expect(Object.values(finalGroups(weekend(16))).map((x) => x.length)).toEqual([4, 4, 4, 4]);
+    expect(Object.values(finalGroups(weekend(13))).map((x) => x.length)).toEqual([4, 3, 3, 3]);
   });
   it("puts anyone without a full round at the end instead of leaving them out", () => {
-    const g = Object.values(autoPairRound3(weekend(14, (i) => (i <= 2 ? 0 : 1))));
+    const g = Object.values(finalGroups(weekend(14, (i) => (i <= 2 ? 0 : 1))));
     expect(g.flat()).toHaveLength(14);
     expect(g[0]).toEqual([3, 4, 5, 6]);
     expect(g.flat().slice(-2).sort()).toEqual([1, 2]);
   });
   it("doesn't put one round ahead of two", () => {
-    const g = Object.values(autoPairRound3(weekend(8, (i) => (i === 1 ? 1 : 2))));
+    const g = Object.values(finalGroups(weekend(8, (i) => (i === 1 ? 1 : 2))));
     expect(g.flat()).toEqual([2, 3, 4, 5, 6, 7, 8, 1]);
   });
   it("is null until someone has a full round", () => {
-    expect(autoPairRound3(weekend(16, () => 0))).toBe(null);
-    expect(autoPairRound3(PINEHURST)).toBe(null);      // a few holes isn't a round
-    expect(autoPairRound3({ players: [] })).toBe(null);
+    expect(finalGroups(weekend(16, () => 0))).toBe(null);
+    expect(finalGroups(PINEHURST)).toBe(null);      // a few holes isn't a round
+    expect(finalGroups({ players: [] })).toBe(null);
   });
   it("still works for the 2026 field", () => {
-    const g = Object.values(autoPairRound3(POCONO));
+    const g = Object.values(finalGroups(POCONO));
     expect(g.map((x) => x.length)).toEqual([4, 4, 4]);
     expect(new Set(g.flat()).size).toBe(12);
   });
