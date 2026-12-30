@@ -67,7 +67,7 @@ export function Row({ label, sub, right, action, onClick, first = false, tone = 
 export function Fold({ title, sub, open = false, children }) {
   // Opened from a link straight to this section: bring it into view.
   const ref = useRef(null);
-  useEffect(() => { if (open) ref.current?.scrollIntoView?.({ block: "center" }); }, [open]);
+  useEffect(() => { if (open) ref.current?.scrollIntoView?.({ block: "start" }); }, [open]);
   return (
     <details ref={ref} open={open} style={{ background: CARD, border: "1px solid #dfe5dd", borderRadius: "14px", marginTop: "12px", overflow: "hidden" }}>
       <summary style={{ padding: "13px 14px", cursor: "pointer", minHeight: "22px" }}>

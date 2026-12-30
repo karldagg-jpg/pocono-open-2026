@@ -17,25 +17,24 @@ export const useIndexFor = (method) => method !== "course";
 const num = (v) => (v === "" || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /**
- * A few players to show what the switch does: lowest, middle and highest
- * index, each with their strokes per round under the chosen method.
+ * Everyone's strokes per round under the chosen method, lowest index first.
  * rounds: [{ id, course }] in play order; a round without a course shows null.
+ * Players with no index yet come last, with nothing worked out.
  */
-export function strokesPreview(players, rounds, method, count = 3) {
-  const rated = (players || []).filter((p) => num(p.hcpIndex) !== null)
-    .sort((a, b) => num(a.hcpIndex) - num(b.hcpIndex));
-  if (!rated.length) return [];
-  const pick = rated.length <= count ? rated
-    : [...new Set([0, Math.floor((rated.length - 1) / 2), rated.length - 1])].map((i) => rated[i]);
+export function strokesPreview(players, rounds, method) {
   const useIndex = useIndexFor(method);
-  return pick.map((p) => ({
-    id: p.id,
-    name: p.name,
-    index: num(p.hcpIndex),
-    strokes: rounds.map((r) => (r.course || useIndex)
-      ? getEffectiveHcp({ ...p, hcpIndex: num(p.hcpIndex) }, r.course, useIndex)
-      : null),
-  }));
+  const order = (index) => index ?? 999;
+  return (players || [])
+    .map((p) => ({ p, index: num(p.hcpIndex) }))
+    .sort((a, b) => order(a.index) - order(b.index) || String(a.p.name).localeCompare(String(b.p.name)))
+    .map(({ p, index }) => ({
+      id: p.id,
+      name: p.name,
+      index,
+      strokes: rounds.map((r) => (index !== null && (r.course || useIndex)
+        ? getEffectiveHcp({ ...p, hcpIndex: index }, r.course, useIndex)
+        : null)),
+    }));
 }
 
 /** "Mid Pines Inn & Golf Club" → "Mid Pines", for a narrow column header. */

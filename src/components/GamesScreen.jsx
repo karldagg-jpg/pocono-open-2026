@@ -302,7 +302,7 @@ export function HcpMethodPicker({ method, onChange, players, rounds }) {
             {rows.map((p) => (
               <tr key={p.id} style={{ borderTop: "1px solid #e3e8e1" }}>
                 <td style={{ padding: "5px 2px", color: CREAM, whiteSpace: "nowrap" }}>{p.name}</td>
-                <td style={{ padding: "5px 4px", textAlign: "right", color: M }}>{p.index}</td>
+                <td style={{ padding: "5px 4px", textAlign: "right", color: M }}>{p.index == null ? "—" : p.index.toFixed(1)}</td>
                 {p.strokes.map((s, i) => (
                   <td key={i} style={{ padding: "5px 2px", textAlign: "right", color: CREAM, fontWeight: 600 }}>{s ?? "—"}</td>
                 ))}

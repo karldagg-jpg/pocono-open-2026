@@ -29,8 +29,8 @@ describe("handicap method", () => {
 
   it("index: everyone plays their rounded index on every course", () => {
     const rows = strokesPreview(players, rounds, "index");
-    expect(rows.map((r) => r.name)).toEqual(["Jake", "Karl", "Scott"]);
-    expect(rows.map((r) => r.strokes)).toEqual([[9, 9, 9], [10, 10, 10], [25, 25, 25]]);
+    expect(rows.map((r) => r.name)).toEqual(["Jake", "Karl", "Rob", "Scott", "New guy"]);
+    expect(rows.slice(0, 4).map((r) => r.strokes)).toEqual([[9, 9, 9], [10, 10, 10], [18, 18, 18], [25, 25, 25]]);
   });
 
   it("course: slope and rating change strokes per course", () => {
@@ -42,14 +42,24 @@ describe("handicap method", () => {
       Math.round(10.3 * 136 / 113 + 70.4 - 72),
       Math.round(10.3 * 136 / 113 + 70.0 - 71),
     ]);
-    expect(rows[2].strokes.every((s) => s > 25)).toBe(true);
+    expect(rows[3].strokes.every((s) => s > 25)).toBe(true);
   });
 
-  it("skips players with no index and shows — for a round with no course", () => {
+  it("lists players with no index last, and shows — for a round with no course", () => {
     const rows = strokesPreview(players, [{ id: "1", course: null }], "course");
-    expect(rows.find((r) => r.name === "New guy")).toBeUndefined();
+    expect(rows.at(-1)).toMatchObject({ name: "New guy", index: null });
+    expect(strokesPreview(players, rounds, "index").at(-1).strokes).toEqual([null, null, null]);
     expect(rows[0].strokes).toEqual([null]);
     expect(strokesPreview([], rounds, "course")).toEqual([]);
+  });
+
+  it("shows every player in the table, not a sample", () => {
+    const field = Array.from({ length: 16 }, (_, i) => ({ id: i, name: `Player ${i}`, hcpIndex: i + 5 }));
+    for (const method of ["course", "index"]) {
+      const html = renderToStaticMarkup(<HcpMethodPicker method={method} onChange={() => {}} players={field} rounds={rounds} />);
+      for (const p of field) expect(html).toContain(`>${p.name}<`);
+      expect(html.match(/<tr/g)).toHaveLength(17);
+    }
   });
 
   it("shortens course names for the column headers", () => {
