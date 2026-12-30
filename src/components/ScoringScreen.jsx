@@ -85,7 +85,7 @@ function playHorn() {
   } catch(e) {}
 }
 
-function LostBallTimer() {
+function LostBallTimer({ offer = true }) {
   const [running, setRunning] = useState(false);
   const [secsLeft, setSecsLeft] = useState(LOST_BALL_SECS);
   const [expired, setExpired] = useState(false);
@@ -130,7 +130,7 @@ function LostBallTimer() {
 
   return (
     <>
-      {!running && !expired && (
+      {offer && !running && !expired && (
         <button onClick={start}
           title="Start 3-min lost ball timer"
           style={{
@@ -218,6 +218,7 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
   const [showSetup, setShowSetup] = useState(false);       // on course: round/group/holes panel
   const [advancedFrom, setAdvancedFrom] = useState(null);  // hole we just moved on from
   const advance = useRef({ timer: null, hole: null });
+  const signRef = useRef(null);
   useEffect(() => {
     try { localStorage.setItem("pocono:scoring", JSON.stringify({ round: activeRound, group: activeGroup })); } catch {}
   }, [activeRound, activeGroup]);
@@ -513,6 +514,16 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
   const accessNote = (
     <AccessNote access={access} players={players} onPickMe={onPickMe && pickMe}
       onMyGroup={myGroup >= 0 && myGroup !== shownGroup ? () => goGroup(myGroup) : null} />
+  );
+
+  // This group's card, on weekends that ask for a signature.
+  const card = event.requireSignOff ? signOffStatus(event, activeRound).find((g) => g.key === groupKey(groupIds)) : null;
+  const toSign = !!card?.complete && !card.signed && canScore;
+  const signJump = (
+    <button onClick={() => signRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" })}
+      style={{ width: "100%", height: "54px", borderRadius: "12px", border: "none", background: G, color: "#fff", fontFamily: FB, fontSize: "17px", fontWeight: 700, cursor: "pointer", touchAction: "manipulation" }}>
+      Check and sign the card ↓
+    </button>
   );
 
   return (
@@ -884,6 +895,7 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
           {onCourse && (() => {
             const done = holeComplete(groupIds, scores, activeHole);
             const last = activeHole >= 17;
+            if (last && toSign) return <div style={{ marginBottom: "16px" }}>{signJump}</div>;
             return (
               <button onClick={() => goHole(activeHole + 1)} disabled={last}
                 style={{
@@ -910,23 +922,8 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
             </button>
           )}
 
-          {/* Signing the card, once the group's card is complete. */}
-          {event.requireSignOff && (() => {
-            const st = signOffStatus(event, activeRound).find((g) => g.key === groupKey(groupIds));
-            if (!st || !st.complete) return null;
-            return (
-              <SignCard key={`${st.key}|${meId}`} status={st} players={groupPlayers} meId={meId} canSign={canScore}
-                onSign={(byId) => { if (!canScore) return; const sig = signFields(event, activeRound, groupIds, byId);
-                  // The last signature of the round locks its handicaps too.
-                  const f = { ...sig, ...autoLockFields(applyFields(event, sig), library, activeRound, { again: true }) };
-                  saveEvent(applyFields(event, f), f); }}
-                onUnsign={() => {
-                  if (!canScore) return;
-                  if (!window.confirm("Take back the signature on this card?")) return;
-                  const f = unsignFields(activeRound, groupIds); saveEvent(applyFields(event, f), f);
-                }} />
-            );
-          })()}
+          {/* In the clubhouse, the way down to the signing box. */}
+          {!onCourse && toSign && <div style={{ marginBottom: "16px" }}>{signJump}</div>}
 
           {/* Player stepper cards — the roomier clubhouse layout */}
           {!onCourse && (
@@ -945,6 +942,9 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
               const vsPar = net !== null ? net - par : null;
 
               const netColor = vsPar === null ? M : vsPar < 0 ? R : vsPar === 0 ? G : CREAM;
+
+              const feat = !gross ? null : gross === 1 ? { text: "HOLE IN ONE", color: GOLD }
+                : gross <= par - 2 ? { text: "EAGLE", color: GO } : gross === par - 1 ? { text: "BIRDIE", color: G } : null;
 
               return (
                 <div key={p.id} style={{
@@ -966,28 +966,19 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
                       <div style={{ fontSize: "22px", fontWeight: 700, color: netColor, lineHeight: 1 }}>
                         {net !== null ? net : "—"}
                       </div>
-                      {vsPar !== null && (
-                        <div style={{ fontSize: "10px", color: netColor, fontWeight: 600 }}>
-                          {vsPar === 0 ? "E" : vsPar > 0 ? `+${vsPar}` : vsPar}
-                        </div>
-                      )}
+                      <div style={{ fontSize: "10px", color: netColor, fontWeight: 600, height: "14px" }}>
+                        {vsPar === null ? "" : vsPar === 0 ? "E" : vsPar > 0 ? `+${vsPar}` : vsPar}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Gross achievement badge */}
-                  {gross > 0 && (
-                    gross === 1 ? (
-                      <div style={{ textAlign: "center", fontSize: "12px", fontWeight: 700, color: GOLD, background: GOLD + "18", borderRadius: "6px", padding: "3px 0" }}>HOLE IN ONE</div>
-                    ) : gross <= par - 2 ? (
-                      <div style={{ textAlign: "center", fontSize: "12px", fontWeight: 700, color: GO, background: GO + "18", borderRadius: "6px", padding: "3px 0" }}>EAGLE</div>
-                    ) : gross === par - 1 ? (
-                      <div style={{ textAlign: "center", fontSize: "12px", fontWeight: 700, color: G, background: G + "18", borderRadius: "6px", padding: "3px 0" }}>BIRDIE</div>
-                    ) : null
-                  )}
-
                   {/* Gross stepper */}
                   <div>
-                    <div style={{ fontSize: "10px", color: M, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: "4px" }}>Gross</div>
+                    {/* The birdie sits on this line, so every score box lines up. */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: "20px", marginBottom: "4px" }}>
+                      <span style={{ fontSize: "10px", color: M, letterSpacing: "0.06em" }}>GROSS</span>
+                      {feat && <span style={{ fontSize: "11px", fontWeight: 700, lineHeight: "20px", color: feat.color, background: feat.color + "18", borderRadius: "6px", padding: "0 8px" }}>{feat.text}</span>}
+                    </div>
                     <div className="stepper" style={{ width: "100%", overflow: !gross ? "visible" : "hidden" }}>
                       <button
                         onClick={() => stepScore(p.id, activeHole, -1)} disabled={!canScore}
@@ -1038,10 +1029,10 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
           {groupPlayers.length > 0 && (
             <div style={{
               background: CARD2, border: `1px solid #d0d8d0`, borderRadius: "10px",
-              padding: "8px 14px", marginBottom: "16px",
-              display: "flex", gap: "6px", overflowX: "auto",
+              padding: "10px 0", marginBottom: "16px", overflowX: "auto",
+              display: "grid", gridTemplateColumns: `repeat(${groupPlayers.length}, minmax(78px, 1fr))`,
             }}>
-              {groupPlayers.map((p) => {
+              {groupPlayers.map((p, i) => {
                 const totals = playerTotals(p.id);
                 const holesIn = totals.countTotal;
                 const netVsPar = holesIn > 0
@@ -1052,23 +1043,21 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
                 const netColor = netVsPar === null ? M : netVsPar < 0 ? R : netVsPar === 0 ? G : CREAM;
                 return (
                   <div key={p.id} style={{
-                    flex: "1 0 auto", textAlign: "center",
-                    borderRight: `1px solid #d0d8d0`, padding: "2px 10px",
+                    minWidth: 0, textAlign: "center", padding: "0 6px",
+                    borderLeft: i ? "1px solid #d0d8d0" : "none",
                   }}>
-                    <div style={{ fontSize: "11px", color: M, marginBottom: "2px", whiteSpace: "nowrap" }}>
+                    <div style={{ fontSize: "13px", fontWeight: 600, color: CREAM, marginBottom: "4px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {p.name.split(" ")[0]}
                     </div>
-                    <div style={{ display: "flex", gap: "8px", justifyContent: "center", alignItems: "baseline" }}>
-                      <span style={{ fontSize: "14px", fontWeight: 700, color: holesIn > 0 ? CREAM : M }}>
-                        {holesIn > 0 ? totals.grossTotal : "—"}
-                      </span>
-                      <span style={{ fontSize: "11px", color: M }}>G</span>
-                      <span style={{ fontSize: "14px", fontWeight: 700, color: holesIn > 0 ? netColor : M }}>
-                        {holesIn > 0 ? totals.netTotal : "—"}
-                      </span>
-                      <span style={{ fontSize: "11px", color: M }}>N</span>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", fontVariantNumeric: "tabular-nums" }}>
+                      {[["Gross", totals.grossTotal, CREAM], ["Net", totals.netTotal, netColor]].map(([label, n, color]) => (
+                        <div key={label}>
+                          <div style={{ fontSize: "16px", fontWeight: 700, lineHeight: 1.2, color: holesIn > 0 ? color : M }}>{holesIn > 0 ? n : "—"}</div>
+                          <div style={{ fontSize: "10px", color: M }}>{label}</div>
+                        </div>
+                      ))}
                     </div>
-                    <div style={{ fontSize: "10px", color: M }}>
+                    <div style={{ fontSize: "10px", color: M, marginTop: "4px" }}>
                       {holesIn > 0 ? `${holesIn} holes` : "no scores"}
                     </div>
                   </div>
@@ -1154,11 +1143,7 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
                             <td key={h}
                               className={`hole-cell ${isActive ? "active" : ""} ${scoreClass(gross, course.par[h], chcp, siVal)}`}
                               onClick={() => setActiveHole(h)}>
-                              {strokes > 0 && <div style={{ fontSize: "11px", color: "#28b45a", fontWeight: 700, lineHeight: 1, marginBottom: "1px" }}>{"•".repeat(strokes)}</div>}
-                              {gross || "—"}
-                              {gross === 1 && <div style={{ fontSize: "8px", color: GOLD, fontWeight: 700, lineHeight: 1 }}>HIO</div>}
-                              {gross > 1 && course.par[h] && gross <= course.par[h] - 2 && <div style={{ fontSize: "8px", color: GO, fontWeight: 700, lineHeight: 1 }}>E</div>}
-                              {gross > 0 && course.par[h] && gross === course.par[h] - 1 && <div style={{ fontSize: "8px", color: G, fontWeight: 700, lineHeight: 1 }}>B</div>}
+                              <HoleScore gross={gross} par={course.par[h]} strokes={strokes} />
                             </td>
                           );
                         })}
@@ -1175,11 +1160,7 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
                             <td key={h}
                               className={`hole-cell ${isActive ? "active" : ""} ${scoreClass(gross, course.par[h], chcp, siVal)}`}
                               onClick={() => setActiveHole(h)}>
-                              {strokes > 0 && <div style={{ fontSize: "11px", color: "#28b45a", fontWeight: 700, lineHeight: 1, marginBottom: "1px" }}>{"•".repeat(strokes)}</div>}
-                              {gross || "—"}
-                              {gross === 1 && <div style={{ fontSize: "8px", color: GOLD, fontWeight: 700, lineHeight: 1 }}>HIO</div>}
-                              {gross > 1 && course.par[h] && gross <= course.par[h] - 2 && <div style={{ fontSize: "8px", color: GO, fontWeight: 700, lineHeight: 1 }}>E</div>}
-                              {gross > 0 && course.par[h] && gross === course.par[h] - 1 && <div style={{ fontSize: "8px", color: G, fontWeight: 700, lineHeight: 1 }}>B</div>}
+                              <HoleScore gross={gross} par={course.par[h]} strokes={strokes} />
                             </td>
                           );
                         })}
@@ -1203,6 +1184,22 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
             </div>
           </div>
           )}
+
+          {/* Signing the card, last, under the scores it asks you to check. */}
+          {card?.complete && (
+            <div ref={signRef} style={{ marginTop: "16px" }}>
+              <SignCard key={`${card.key}|${meId}`} status={card} players={groupPlayers} meId={meId} canSign={canScore}
+                onSign={(byId) => { if (!canScore) return; const sig = signFields(event, activeRound, groupIds, byId);
+                  // The last signature of the round locks its handicaps too.
+                  const f = { ...sig, ...autoLockFields(applyFields(event, sig), library, activeRound, { again: true }) };
+                  saveEvent(applyFields(event, f), f); }}
+                onUnsign={() => {
+                  if (!canScore) return;
+                  if (!window.confirm("Take back the signature on this card?")) return;
+                  const f = unsignFields(activeRound, groupIds); saveEvent(applyFields(event, f), f);
+                }} />
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -1213,8 +1210,22 @@ export default function ScoringScreen({ event, saveEvent, library, onCourse: onC
         </>
       )}
 
-      <LostBallTimer />
+      {/* Nobody is looking for a ball once the card is full, and it sat on the scores. */}
+      <LostBallTimer offer={!(groupIds.length > 0 && holesDone(groupIds, scores) === 18)} />
     </div>
+  );
+}
+
+// One hole on the scorecard. Always three lines, dots, score, letter, blank or
+// not, so the scores run straight across the row.
+function HoleScore({ gross, par, strokes }) {
+  const [mark, color] = gross === 1 ? ["HIO", GOLD] : gross && par && gross <= par - 2 ? ["E", GO] : gross && gross === par - 1 ? ["B", G] : ["", M];
+  return (
+    <>
+      <div className="hole-dots">{"•".repeat(Math.max(0, strokes))}</div>
+      <div className="hole-gross">{gross || "—"}</div>
+      <div className="hole-mark" style={{ color }}>{mark}</div>
+    </>
   );
 }
 

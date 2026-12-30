@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { onSnapshot, setDoc, updateDoc, deleteField } from "firebase/firestore";
-import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN_EMAIL_KEY, weekendDoc, setActiveWeekendId, getActiveWeekendId, subscribeIndex, saveIndexEntry, saveIndexField, createWeekend, subscribeLibrary } from "./firebase/client";
+import { onAuth, isSignInLink, completeOrganizerSignIn, signOutOrganizer, SIGNIN_EMAIL_KEY, weekendDoc, setActiveWeekendId, getActiveWeekendId, getSavedWeekendId, fetchIndex, fetchWeekends, subscribeIndex, saveIndexEntry, saveIndexField, createWeekend, subscribeLibrary } from "./firebase/client";
 import { BG, CREAM, GOLD, M, R, FB, FD } from "./constants/theme";
 import ScoringScreen from "./components/ScoringScreen";
 import ScattsScreen from "./components/ScattsScreen";
@@ -28,6 +28,7 @@ import TripInfoScreen from "./components/TripInfoScreen";
 import BuyInScreen from "./components/BuyInScreen";
 import IndexRequestsScreen from "./components/IndexRequestsScreen";
 import { loadMe, saveMe } from "./lib/myTrip";
+import { openingChoices, nextTrip } from "./lib/openingWeekend";
 import { BottomNav, SectionTabs, SaveStatus, MoreMenu, BackLink } from "./components/AppNav";
 import { ORGANIZER_SCREENS, UNLOCK_SCREEN, isFullScreen, currentScreen } from "./lib/navigation";
 import { withDeletes } from "./lib/undo";
@@ -146,6 +147,23 @@ export default function App() {
     return unsub;
   }, [weekendId]);
 
+  // Last time's weekend has been archived, or there wasn't one: open on the next
+  // trip instead. Once, as the app opens, and never over a weekend picked here.
+  const weekendPicked = useRef(false);
+  useEffect(() => {
+    let closed = false;
+    (async () => {
+      const choices = openingChoices(await fetchIndex(), getSavedWeekendId());
+      if (!choices.length) return;
+      const next = nextTrip(await fetchWeekends(choices));
+      if (next && !closed && !weekendPicked.current) setWeekendId(next);
+    })();
+    return () => { closed = true; };
+  }, []);
+
+  // Nor under someone part way through setting up a new one.
+  useEffect(() => { if (newWeekendOpen) weekendPicked.current = true; }, [newWeekendOpen]);
+
   // Seed the index with the active weekend if it isn't listed yet.
   // Only once both the list and this weekend have really loaded — before that
   // an empty list and the placeholder name look like a weekend to add.
@@ -155,6 +173,7 @@ export default function App() {
   }, [indexLoaded, loaded, weekendId, weekendIndex, event?.name]);
 
   function switchWeekend(id) {
+    weekendPicked.current = true;
     if (!id || id === weekendId) return;
     setActiveWeekendId(id);
     setWeekendId(id);
@@ -177,6 +196,7 @@ export default function App() {
   }
 
   async function toggleArchive() {
+    weekendPicked.current = true;
     const cur = weekendIndex[weekendId] || { label: event?.name || weekendId, archived: false };
     if (weekendIndex[weekendId]) await saveIndexField(weekendId, "archived", !cur.archived);
     else await saveIndexEntry(weekendId, { ...cur, archived: !cur.archived });

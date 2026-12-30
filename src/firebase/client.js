@@ -54,7 +54,10 @@ export async function signOutOrganizer() {
 // ── Active weekend ──────────────────────────────────────────────────────────
 // The app can switch between weekends; helpers below target whichever is active.
 const DEFAULT_WEEKEND_ID = "pocono-2026";
-let activeWeekendId = (() => { try { return localStorage.getItem("po_weekend") || DEFAULT_WEEKEND_ID; } catch { return DEFAULT_WEEKEND_ID; } })();
+// What this phone was on last time, read before anything saves over it.
+const savedWeekendId = (() => { try { return localStorage.getItem("po_weekend") || null; } catch { return null; } })();
+let activeWeekendId = savedWeekendId || DEFAULT_WEEKEND_ID;
+export function getSavedWeekendId() { return savedWeekendId; }
 export function getActiveWeekendId() { return activeWeekendId; }
 export function setActiveWeekendId(id) {
   activeWeekendId = id;
@@ -70,6 +73,10 @@ export function subscribeIndex(cb) {
   // Second argument: whether the list really arrived. A failed read hands back
   // an empty list, which must never be mistaken for "there are no weekends".
   return onSnapshot(INDEX_DOC, (s) => cb(s.exists() ? s.data() : {}, true), () => cb({}, false));
+}
+/** The list read once, from the server when there's signal. Null if it can't be read. */
+export async function fetchIndex() {
+  try { const s = await getDoc(INDEX_DOC); return s.exists() ? s.data() : null; } catch { return null; }
 }
 export async function saveIndex(index) { await setDoc(INDEX_DOC, index); }
 
